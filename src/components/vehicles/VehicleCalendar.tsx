@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
+// src/components/vehicles/VehicleCalendar.tsx — Calendrier d'un véhicule, vues Semaine et Mois.
+// La page tient la vue et la date, et charge les trajets de la période affichée (défaut 6). Chaque trajet est un
+// lien vers sa page (demande 2) ; la place d'un trajet dans la grille de 6 h à 23 h vient de `layoutWeekTripBlock`
+// (défaut 12a).
+
+import React from 'react';
+import Link from 'next/link';
 import {
   format, startOfWeek, endOfWeek, eachDayOfInterval,
   isSameDay, isSameMonth, startOfMonth, endOfMonth,
-  addWeeks, subWeeks, addMonths, subMonths, isWithinInterval
+  addWeeks, subWeeks, addMonths, subMonths
 } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -12,6 +18,11 @@ import {
   formatPeriod, layoutUnavailabilityBars, UNAVAILABILITY_LABELS,
   type BarSegment, type UnavailabilityItem, type UnavailabilityReasonName
 } from '@/lib/utils/unavailability';
+import {
+  layoutWeekTripBlock, tripOverlapsDay, WEEK_GRID_END_HOUR, WEEK_GRID_START_HOUR, WEEK_HOUR_HEIGHT,
+  WEEK_MIN_BLOCK_HEIGHT, type CalendarView
+} from '@/lib/utils/calendar';
+import './vehicles.css';
 
 /** Couleurs d'une période d'indisponibilité, distinctes de celles des trajets (D58). */
 const UNAVAILABILITY_COLORS: Record<UnavailabilityReasonName, { background: string; border: string; text: string }> = {
@@ -60,48 +71,61 @@ const WEEK_BAR_HEIGHT = 22;
 const MONTH_BAR_HEIGHT = 18;
 const BAR_GAP = 2;
 
-interface CalendarTrip {
+/** Trajets affichés par jour en vue Mois ; au-delà, « +n autres » mène à la vue Semaine de ce jour. */
+const MONTH_TRIPS_PER_DAY = 3;
+
+export interface CalendarTrip {
   id: string;
   departureTime: string;
   endTime: string;
   type: string;
   driverName: string;
+  origin: string;
   destination: string;
 }
 
-export function VehicleCalendar({ trips, unavailabilities = [] }: { trips: CalendarTrip[]; unavailabilities?: UnavailabilityItem[] }) {
-  const [view, setView] = useState<'week' | 'month'>('week');
-  const [currentDate, setCurrentDate] = useState(new Date());
+/** Ce que lit un lecteur d'écran, et la bulle au survol : quand, d'où à où, et qui conduit. */
+function describeTrip(trip: CalendarTrip): string {
+  const start = new Date(trip.departureTime);
+  const end = new Date(trip.endTime);
+  const when = `${format(start, 'EEE d MMM HH:mm', { locale: fr })} → ${format(end, isSameDay(start, end) ? 'HH:mm' : 'EEE d MMM HH:mm', { locale: fr })}`;
+  return `Trajet ${trip.origin} → ${trip.destination || 'destination inconnue'}, ${when}, conducteur : ${trip.driverName}. Ouvrir le trajet`;
+}
 
+interface VehicleCalendarProps {
+  trips: CalendarTrip[];
+  unavailabilities?: UnavailabilityItem[];
+  view: CalendarView;
+  date: Date;
+  /** Changement de vue ou de date : la page charge alors la nouvelle période. */
+  onNavigate: (view: CalendarView, date: Date) => void;
+  /** Une ligne d'état sous la légende (chargement, période vide ou trop chargée). */
+  notice?: React.ReactNode;
+}
+
+export function VehicleCalendar({ trips, unavailabilities = [], view, date, onNavigate, notice }: VehicleCalendarProps) {
   const handlePrevious = () => {
-    if (view === 'week') setCurrentDate(subWeeks(currentDate, 1));
-    else setCurrentDate(subMonths(currentDate, 1));
+    onNavigate(view, view === 'week' ? subWeeks(date, 1) : subMonths(date, 1));
   };
 
   const handleNext = () => {
-    if (view === 'week') setCurrentDate(addWeeks(currentDate, 1));
-    else setCurrentDate(addMonths(currentDate, 1));
+    onNavigate(view, view === 'week' ? addWeeks(date, 1) : addMonths(date, 1));
   };
 
   const handleToday = () => {
-    setCurrentDate(new Date());
+    onNavigate(view, new Date());
   };
 
-  const getDayTrips = (day: Date) => {
-    return trips.filter(t => {
-      const start = new Date(t.departureTime);
-      const end = new Date(t.endTime);
-      return isSameDay(start, day) || isSameDay(end, day) || isWithinInterval(day, { start, end });
-    });
-  };
+  const getDayTrips = (day: Date) =>
+    trips.filter(t => tripOverlapsDay(new Date(t.departureTime), new Date(t.endTime), day));
 
   const renderWeekView = () => {
-    const start = startOfWeek(currentDate, { weekStartsOn: 1 });
-    const end = endOfWeek(currentDate, { weekStartsOn: 1 });
+    const start = startOfWeek(date, { weekStartsOn: 1 });
+    const end = endOfWeek(date, { weekStartsOn: 1 });
     const days = eachDayOfInterval({ start, end });
 
-    // Hours from 6 AM to 10 PM
-    const hours = Array.from({ length: 17 }, (_, i) => i + 6);
+    // Une rangée par heure, de 6 h à 22 h : la grille finit à 23 h
+    const hours = Array.from({ length: WEEK_GRID_END_HOUR - WEEK_GRID_START_HOUR }, (_, i) => i + WEEK_GRID_START_HOUR);
 
     // Les indisponibilités : un bandeau continu par période, au-dessus des colonnes de jours (D71)
     const { segments, lanes } = layoutUnavailabilityBars(days, unavailabilities);
@@ -123,7 +147,7 @@ export function VehicleCalendar({ trips, unavailabilities = [] }: { trips: Calen
         <div style={{ width: '60px', flexShrink: 0, borderRight: '1px solid var(--color-border)' }}>
           <div style={{ height: '40px', borderBottom: '1px solid var(--color-border)' }}></div>
           {hours.map(hour => (
-            <div key={hour} style={{ height: '60px', borderBottom: '1px solid var(--color-border)', position: 'relative' }}>
+            <div key={hour} style={{ height: `${WEEK_HOUR_HEIGHT}px`, borderBottom: '1px solid var(--color-border)', position: 'relative' }}>
               <span style={{ position: 'absolute', top: '-10px', right: '8px', fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>
                 {hour}:00
               </span>
@@ -152,51 +176,41 @@ export function VehicleCalendar({ trips, unavailabilities = [] }: { trips: Calen
                 {/* Grid */}
                 <div style={{ position: 'relative' }}>
                   {hours.map(hour => (
-                    <div key={hour} style={{ height: '60px', borderBottom: '1px solid var(--color-border)' }}></div>
+                    <div key={hour} style={{ height: `${WEEK_HOUR_HEIGHT}px`, borderBottom: '1px solid var(--color-border)' }}></div>
                   ))}
 
-                  {/* Trip Blocks */}
+                  {/* Un lien par trajet ; un trajet coupé par la grille dit son heure réelle (défaut 12a) */}
                   {dayTrips.map(trip => {
-                    const start = new Date(trip.departureTime);
-                    const end = new Date(trip.endTime);
+                    const block = layoutWeekTripBlock(new Date(trip.departureTime), new Date(trip.endTime), day);
+                    if (!block) return null;
 
-                    let startHour = 6;
-                    let endHour = 23;
-
-                    if (isSameDay(start, day)) {
-                      startHour = start.getHours() + (start.getMinutes() / 60);
-                    }
-                    if (isSameDay(end, day)) {
-                      endHour = end.getHours() + (end.getMinutes() / 60);
-                    }
-
-                    if (startHour < 6) startHour = 6;
-                    if (endHour > 23) endHour = 23;
-
-                    const top = (startHour - 6) * 60;
-                    const height = (endHour - startHour) * 60;
+                    // Bloc réduit, hors de la grille : ses deux heures sur une ligne
+                    const outsideGrid = block.height === WEEK_MIN_BLOCK_HEIGHT && block.startLabel !== null && block.endLabel !== null;
+                    const description = describeTrip(trip);
 
                     return (
-                      <div
+                      <Link
                         key={`${trip.id}-${day.toString()}`}
-                        style={{
-                          position: 'absolute',
-                          top: `${top}px`,
-                          height: `${height}px`,
-                          left: '4px',
-                          right: '4px',
-                          backgroundColor: 'var(--color-primary-light)',
-                          borderLeft: '4px solid var(--color-primary)',
-                          borderRadius: '4px',
-                          padding: '4px',
-                          fontSize: '0.75rem',
-                          overflow: 'hidden',
-                          boxShadow: 'var(--shadow-sm)'
-                        }}
+                        href={`/trips/${trip.id}`}
+                        prefetch={false}
+                        className={`calendar-trip${block.startLabel ? ' cut-start' : ''}${block.endLabel ? ' cut-end' : ''}`}
+                        style={{ top: `${block.top}px`, height: `${block.height}px` }}
+                        title={description}
+                        aria-label={description}
                       >
-                        <div style={{ fontWeight: 600, color: 'var(--color-primary)' }}>{trip.destination}</div>
-                        <div style={{ color: 'var(--color-text-secondary)' }}>{trip.driverName}</div>
-                      </div>
+                        {outsideGrid ? (
+                          <span className="calendar-trip-cut">
+                            {block.top === 0 ? '▲' : '▼'} {block.startLabel} → {block.endLabel}
+                          </span>
+                        ) : (
+                          <>
+                            {block.startLabel && <span className="calendar-trip-cut">▲ depuis {block.startLabel}</span>}
+                            <span className="calendar-trip-title">{trip.destination}</span>
+                            <span className="calendar-trip-driver">{trip.driverName}</span>
+                            {block.endLabel && <span className="calendar-trip-cut at-end">▼ jusqu&apos;à {block.endLabel}</span>}
+                          </>
+                        )}
+                      </Link>
                     );
                   })}
                 </div>
@@ -210,8 +224,8 @@ export function VehicleCalendar({ trips, unavailabilities = [] }: { trips: Calen
   };
 
   const renderMonthView = () => {
-    const start = startOfWeek(startOfMonth(currentDate), { weekStartsOn: 1 });
-    const end = endOfWeek(endOfMonth(currentDate), { weekStartsOn: 1 });
+    const start = startOfWeek(startOfMonth(date), { weekStartsOn: 1 });
+    const end = endOfWeek(endOfMonth(date), { weekStartsOn: 1 });
     const days = eachDayOfInterval({ start, end });
     const weeks = Array.from({ length: days.length / 7 }, (_, i) => days.slice(i * 7, i * 7 + 7));
 
@@ -233,9 +247,10 @@ export function VehicleCalendar({ trips, unavailabilities = [] }: { trips: Calen
           return (
             <div key={weekDays[0].toString()} style={{ position: 'relative', display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)' }}>
               {weekDays.map(day => {
-                const isCurrentMonth = isSameMonth(day, currentDate);
+                const isCurrentMonth = isSameMonth(day, date);
                 const isToday = isSameDay(day, new Date());
                 const dayTrips = getDayTrips(day);
+                const hiddenCount = dayTrips.length - MONTH_TRIPS_PER_DAY;
 
                 return (
                   <div
@@ -263,27 +278,30 @@ export function VehicleCalendar({ trips, unavailabilities = [] }: { trips: Calen
                     {lanes > 0 && <div style={{ height: `${lanes * (MONTH_BAR_HEIGHT + BAR_GAP)}px` }} />}
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      {dayTrips.slice(0, 3).map(trip => (
-                        <div
-                          key={trip.id}
-                          style={{
-                            backgroundColor: 'var(--color-primary-light)',
-                            color: 'var(--color-primary)',
-                            fontSize: '0.7rem',
-                            padding: '2px 4px',
-                            borderRadius: '2px',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis'
-                          }}
+                      {dayTrips.slice(0, MONTH_TRIPS_PER_DAY).map(trip => {
+                        const description = describeTrip(trip);
+                        return (
+                          <Link
+                            key={trip.id}
+                            href={`/trips/${trip.id}`}
+                            prefetch={false}
+                            className="calendar-trip-chip"
+                            title={description}
+                            aria-label={description}
+                          >
+                            {format(new Date(trip.departureTime), 'HH:mm')} {trip.destination}
+                          </Link>
+                        );
+                      })}
+                      {hiddenCount > 0 && (
+                        <button
+                          type="button"
+                          className="calendar-more"
+                          onClick={() => onNavigate('week', day)}
+                          aria-label={`Voir les ${dayTrips.length} trajets du ${format(day, 'd MMMM', { locale: fr })} en vue Semaine`}
                         >
-                          {format(new Date(trip.departureTime), 'HH:mm')} {trip.destination}
-                        </div>
-                      ))}
-                      {dayTrips.length > 3 && (
-                        <div style={{ fontSize: '0.7rem', color: 'var(--color-text-secondary)', textAlign: 'center', marginTop: '2px' }}>
-                          +{dayTrips.length - 3} autres
-                        </div>
+                          +{hiddenCount} {hiddenCount > 1 ? 'autres' : 'autre'}
+                        </button>
                       )}
                     </div>
                   </div>
@@ -305,8 +323,16 @@ export function VehicleCalendar({ trips, unavailabilities = [] }: { trips: Calen
   };
 
   const title = view === 'week'
-    ? `Semaine du ${format(startOfWeek(currentDate, { weekStartsOn: 1 }), 'd MMMM', { locale: fr })}`
-    : format(currentDate, 'MMMM yyyy', { locale: fr });
+    ? `Semaine du ${format(startOfWeek(date, { weekStartsOn: 1 }), 'd MMMM', { locale: fr })}`
+    : format(date, 'MMMM yyyy', { locale: fr });
+
+  const viewButtonStyle = (active: boolean): React.CSSProperties => ({
+    padding: '6px 16px', borderRadius: '4px', border: 'none', cursor: 'pointer',
+    fontWeight: 500, fontSize: '0.85rem',
+    backgroundColor: active ? 'var(--color-surface)' : 'transparent',
+    color: active ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+    boxShadow: active ? 'var(--shadow-sm)' : 'none'
+  });
 
   return (
     <Card style={{ padding: '0', overflow: 'hidden' }}>
@@ -329,39 +355,27 @@ export function VehicleCalendar({ trips, unavailabilities = [] }: { trips: Calen
         </div>
 
         <div style={{ display: 'flex', backgroundColor: 'var(--color-surface-hover)', padding: '4px', borderRadius: 'var(--radius-sm)' }}>
-          <button
-            onClick={() => setView('week')}
-            style={{
-              padding: '6px 16px', borderRadius: '4px', border: 'none', cursor: 'pointer',
-              fontWeight: 500, fontSize: '0.85rem',
-              backgroundColor: view === 'week' ? 'var(--color-surface)' : 'transparent',
-              color: view === 'week' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-              boxShadow: view === 'week' ? 'var(--shadow-sm)' : 'none'
-            }}
-          >
+          <button type="button" onClick={() => onNavigate('week', date)} aria-pressed={view === 'week'} style={viewButtonStyle(view === 'week')}>
             Semaine
           </button>
-          <button
-            onClick={() => setView('month')}
-            style={{
-              padding: '6px 16px', borderRadius: '4px', border: 'none', cursor: 'pointer',
-              fontWeight: 500, fontSize: '0.85rem',
-              backgroundColor: view === 'month' ? 'var(--color-surface)' : 'transparent',
-              color: view === 'month' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-              boxShadow: view === 'month' ? 'var(--shadow-sm)' : 'none'
-            }}
-          >
+          <button type="button" onClick={() => onNavigate('month', date)} aria-pressed={view === 'month'} style={viewButtonStyle(view === 'month')}>
             Mois
           </button>
         </div>
       </div>
 
       <div style={{ padding: '8px 24px', display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--color-text-secondary)', borderBottom: '1px solid var(--color-border)' }}>
-        <span><span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '2px', marginRight: '6px', backgroundColor: 'var(--color-primary)' }} />Trajet</span>
+        <span><span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '2px', marginRight: '6px', backgroundColor: 'var(--color-primary)' }} />Trajet (cliquer pour l&apos;ouvrir)</span>
         {(Object.keys(UNAVAILABILITY_LABELS) as UnavailabilityReasonName[]).map(reason => (
           <span key={reason}><span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '2px', marginRight: '6px', backgroundColor: UNAVAILABILITY_COLORS[reason].border }} />{UNAVAILABILITY_LABELS[reason]}</span>
         ))}
       </div>
+
+      {notice && (
+        <div style={{ padding: '8px 24px', fontSize: '0.85rem', color: 'var(--color-text-secondary)', borderBottom: '1px solid var(--color-border)' }} role="status">
+          {notice}
+        </div>
+      )}
 
       <div style={{ overflowX: 'auto' }}>
         <div style={{ minWidth: '800px' }}>

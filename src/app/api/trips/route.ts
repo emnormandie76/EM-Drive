@@ -9,6 +9,7 @@ import { createTrip } from "@/lib/services/trip-service";
 import { resolveChosenPerson } from "@/lib/portail-directory";
 import { prisma } from "@/lib/prisma";
 import { getTripDisplayStatus } from "@/lib/utils/dates";
+import { parseTripPeriod, tripOverlapsPeriodWhere } from "@/lib/utils/trip-period";
 import { createTripSchema, parseJsonBody } from "@/lib/validators/request-schemas";
 
 // ══════════════════════════════════════════════
@@ -28,6 +29,18 @@ export async function GET(request: NextRequest) {
   const page = parseInt(searchParams.get("page") ?? "1", 10);
   const limit = Math.min(parseInt(searchParams.get("limit") ?? "20", 10), 100);
   const skip = (page - 1) * limit;
+
+  // Période affichée par le calendrier d'un véhicule : les trajets qui la chevauchent (défaut 6)
+  const period = parseTripPeriod(searchParams.get("from"), searchParams.get("to"));
+  if (period === "invalid") {
+    return NextResponse.json(
+      {
+        error: "VALIDATION_ERROR",
+        message: "Période invalide : « from » et « to » vont ensemble, en dates ISO, « from » avant « to ».",
+      },
+      { status: 400 }
+    );
+  }
 
   const now = new Date();
 
@@ -60,6 +73,10 @@ export async function GET(request: NextRequest) {
       dayEnd.setHours(23, 59, 59, 999);
       where.departureTime = { gte: dayStart, lte: dayEnd };
     }
+  }
+
+  if (period) {
+    where.AND = tripOverlapsPeriodWhere(period);
   }
 
   try {

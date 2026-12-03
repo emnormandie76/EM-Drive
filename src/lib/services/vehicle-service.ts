@@ -23,7 +23,7 @@ export interface UnavailabilityPeriod {
 
 export interface VehicleWithPosition extends Vehicle {
   currentCampus: Campus;
-  displayStatus: "available" | "in_trip" | "maintenance" | "car_booking" | "fully_booked";
+  displayStatus: "available" | "in_trip" | "maintenance" | "car_booking";
   /** La période d'indisponibilité en cours, la maintenance avant Car Booking (D69) ; null si aucune. */
   currentUnavailability: UnavailabilityPeriod | null;
   nextTrip: {

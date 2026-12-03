@@ -1,8 +1,8 @@
 "use client";
 
-import React, { use } from 'react';
+import React, { use, useState } from 'react';
 import useSWR from 'swr';
-import { VehicleCalendar } from '@/components/vehicles/VehicleCalendar';
+import { VehicleCalendar, type CalendarTrip } from '@/components/vehicles/VehicleCalendar';
 import { ErrorState } from '@/components/ui/PageState';
 import { ArrowLeft, Car } from 'lucide-react';
 import Link from 'next/link';
@@ -10,23 +10,40 @@ import type { TripsResponse } from '@/hooks/use-trips';
 import type { VehicleWithPosition } from '@/hooks/use-vehicles';
 import { FetchError, fetchJson } from '@/lib/utils/fetch-json';
 import { Badge } from '@/components/ui/Badge';
+import { getCalendarRange, type CalendarView } from '@/lib/utils/calendar';
 import { formatPeriod, UNAVAILABILITY_LABELS, type UnavailabilityItem } from '@/lib/utils/unavailability';
 
 // Les périodes d'indisponibilité (motif et dates ; le commentaire seulement pour un admin, D67) viennent avec le véhicule
 type VehicleData = Pick<VehicleWithPosition, 'id' | 'name' | 'licensePlate'> & { unavailabilities?: UnavailabilityItem[] };
 
+/** Trajets lus par période : la route en rend 100 au plus ; au-delà, l'écran le dit. */
+const TRIPS_PER_PERIOD = 100;
+
 export default function VehicleCalendarPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
 
-  // Détail du véhicule, et ses trajets à venir par l'API des trajets filtrée sur le véhicule
+  // La vue et la date affichées : elles décident de la période chargée (défaut 6)
+  const [view, setView] = useState<CalendarView>('week');
+  const [date, setDate] = useState(() => new Date());
+  const { from, to } = getCalendarRange(view, date);
+
   const { data: vehicleData, error: vehicleError, isLoading: vehicleLoading, mutate: mutateVehicle } = useSWR<VehicleData>(
     `/api/vehicles/${resolvedParams.id}`,
     fetchJson
   );
 
+  // Tous les trajets du véhicule qui chevauchent la période affichée : passés, en cours et à venir
+  const tripsQuery = new URLSearchParams({
+    vehicleId: resolvedParams.id,
+    from: from.toISOString(),
+    to: to.toISOString(),
+    limit: String(TRIPS_PER_PERIOD),
+  });
   const { data: tripsData, error: tripsError, isLoading: tripsLoading, mutate: mutateTrips } = useSWR<TripsResponse>(
-    `/api/trips?vehicleId=${resolvedParams.id}&status=upcoming`, // Ideally we fetch all or a date range
-    fetchJson
+    `/api/trips?${tripsQuery.toString()}`,
+    fetchJson,
+    // Garde les trajets affichés pendant le chargement de la période suivante (pas de saut de l'écran)
+    { keepPreviousData: true }
   );
 
   const backLink = (
@@ -35,7 +52,7 @@ export default function VehicleCalendarPage({ params }: { params: Promise<{ id: 
     </Link>
   );
 
-  if (vehicleLoading || tripsLoading) {
+  if (vehicleLoading) {
     return (
       <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '24px 0' }} role="status" aria-label="Chargement du calendrier">
         <div className="skeleton" style={{ height: '600px' }} />
@@ -43,14 +60,14 @@ export default function VehicleCalendarPage({ params }: { params: Promise<{ id: 
     );
   }
 
-  if (vehicleError || tripsError || !vehicleData) {
+  if (vehicleError || !vehicleData) {
     const notFound = vehicleError instanceof FetchError && vehicleError.status === 404;
     return (
       <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '24px 0' }}>
         <ErrorState
           title={notFound ? "Véhicule introuvable" : "Impossible de charger le calendrier de ce véhicule"}
-          description={notFound ? "Ce véhicule n'existe pas, ou il a été supprimé." : (vehicleError ?? tripsError)?.message}
-          onRetry={notFound ? undefined : () => { mutateVehicle(); mutateTrips(); }}
+          description={notFound ? "Ce véhicule n'existe pas, ou il a été supprimé." : vehicleError?.message}
+          onRetry={notFound ? undefined : () => mutateVehicle()}
           action={backLink}
         />
       </div>
@@ -58,17 +75,29 @@ export default function VehicleCalendarPage({ params }: { params: Promise<{ id: 
   }
 
   const trips = tripsData?.trips ?? [];
+  const total = tripsData?.pagination.total ?? 0;
   const unavailabilities = vehicleData.unavailabilities ?? [];
 
-  // Format trips for the calendar component
-  const calendarTrips = trips.map((t) => ({
+  const calendarTrips: CalendarTrip[] = trips.map((t) => ({
     id: t.id,
     departureTime: t.departureTime,
-    endTime: t.estimatedReturnArrivalTime || t.estimatedArrivalTime, // Needs to account for buffers ideally
+    endTime: t.estimatedReturnArrivalTime ?? t.estimatedArrivalTime,
     type: t.type,
     driverName: t.driverDisplayName,
-    destination: t.type === 'ROUND_TRIP_OTHER' ? t.destinationOtherLabel || "" : t.destinationCampus?.name || ""
+    origin: t.originCampus.name,
+    // Campus, sinon l'adresse « Autre » : un trajet enregistré avec le mauvais type garde sa destination (défaut 1)
+    destination: t.destinationCampus?.name ?? t.destinationOtherLabel ?? "",
   }));
+
+  // Ligne d'état sous la légende : jamais un calendrier incomplet ou en chargement sans le dire
+  let notice: React.ReactNode = null;
+  if (tripsLoading) {
+    notice = "Chargement des trajets de la période…";
+  } else if (total > trips.length) {
+    notice = `Cette période compte ${total} trajets : le calendrier n'affiche que les ${trips.length} premiers.`;
+  } else if (total === 0) {
+    notice = "Aucun trajet sur cette période.";
+  }
 
   return (
     <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '24px 0' }}>
@@ -82,11 +111,6 @@ export default function VehicleCalendarPage({ params }: { params: Promise<{ id: 
         <p style={{ color: 'var(--color-text-secondary)', fontSize: '1.1rem' }}>
           Immatriculation : {vehicleData.licensePlate}
         </p>
-        {trips.length === 0 && (
-          <p style={{ color: 'var(--color-text-secondary)', marginTop: '8px' }}>
-            Aucun trajet à venir pour ce véhicule.
-          </p>
-        )}
       </div>
 
       {unavailabilities.length > 0 && (
@@ -101,7 +125,26 @@ export default function VehicleCalendarPage({ params }: { params: Promise<{ id: 
         </ul>
       )}
 
-      <VehicleCalendar trips={calendarTrips} unavailabilities={unavailabilities} />
+      {tripsError ? (
+        <ErrorState
+          title="Impossible de charger les trajets de ce véhicule"
+          description={tripsError.message}
+          onRetry={() => mutateTrips()}
+          action={backLink}
+        />
+      ) : (
+        <VehicleCalendar
+          trips={calendarTrips}
+          unavailabilities={unavailabilities}
+          view={view}
+          date={date}
+          onNavigate={(nextView, nextDate) => {
+            setView(nextView);
+            setDate(nextDate);
+          }}
+          notice={notice}
+        />
+      )}
     </div>
   );
 }

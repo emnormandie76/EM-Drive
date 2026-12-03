@@ -1,8 +1,11 @@
-// src/components/dashboard/FleetOverview.tsx
+// src/components/dashboard/FleetOverview.tsx — Les chiffres de l'état de la flotte. Ce sont des états à l'instant
+// présent, d'où « Actuellement » (demande 1 du chantier « améliorations et défauts ») ; la flotte totale n'est pas
+// un état et garde son libellé.
 import React, { useMemo } from "react";
 import { VehicleWithPosition } from "@/hooks/use-vehicles";
 import { Car, CheckCircle2, AlertTriangle, Wrench } from "lucide-react";
 import { Card, CardBody } from "@/components/ui/Card";
+import { computeFleetStats } from "@/lib/utils/fleet-stats";
 import "./dashboard.css";
 
 interface FleetOverviewProps {
@@ -10,15 +13,7 @@ interface FleetOverviewProps {
 }
 
 export function FleetOverview({ vehicles }: FleetOverviewProps) {
-  const stats = useMemo(() => {
-    return {
-      total: vehicles.length,
-      available: vehicles.filter((v) => v.displayStatus === "available").length,
-      inTrip: vehicles.filter((v) => v.displayStatus === "in_trip" || v.displayStatus === "fully_booked").length,
-      // Maintenance et réservations Car Booking, regroupées (D69)
-      unavailable: vehicles.filter((v) => v.displayStatus === "maintenance" || v.displayStatus === "car_booking").length,
-    };
-  }, [vehicles]);
+  const stats = useMemo(() => computeFleetStats(vehicles), [vehicles]);
 
   return (
     <div className="grid-4">
@@ -28,7 +23,7 @@ export function FleetOverview({ vehicles }: FleetOverviewProps) {
             <Car size={24} />
           </div>
           <div>
-            <p className="stat-label">Flotte Totale</p>
+            <p className="stat-label">Flotte totale</p>
             <p className="stat-value">{stats.total}</p>
           </div>
         </CardBody>
@@ -40,7 +35,7 @@ export function FleetOverview({ vehicles }: FleetOverviewProps) {
             <CheckCircle2 size={24} />
           </div>
           <div>
-            <p className="stat-label">Disponibles</p>
+            <p className="stat-label">Actuellement disponibles</p>
             <p className="stat-value">{stats.available}</p>
           </div>
         </CardBody>
@@ -52,7 +47,7 @@ export function FleetOverview({ vehicles }: FleetOverviewProps) {
             <AlertTriangle size={24} />
           </div>
           <div>
-            <p className="stat-label">En Trajet</p>
+            <p className="stat-label">Actuellement en trajet</p>
             <p className="stat-value">{stats.inTrip}</p>
           </div>
         </CardBody>
@@ -64,7 +59,7 @@ export function FleetOverview({ vehicles }: FleetOverviewProps) {
             <Wrench size={24} />
           </div>
           <div>
-            <p className="stat-label">Indisponibles</p>
+            <p className="stat-label">Actuellement indisponibles</p>
             <p className="stat-value">{stats.unavailable}</p>
           </div>
         </CardBody>

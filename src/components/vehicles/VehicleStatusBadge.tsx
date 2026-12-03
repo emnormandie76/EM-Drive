@@ -16,8 +16,6 @@ export function VehicleStatusBadge({ status }: { status: VehicleDisplayStatus })
       return <Badge variant="danger">Maintenance</Badge>;
     case "car_booking":
       return <Badge variant="warning">Car Booking</Badge>;
-    case "fully_booked":
-      return <Badge variant="warning">Complet</Badge>;
     default:
       return <Badge variant="default">Inconnu</Badge>;
   }

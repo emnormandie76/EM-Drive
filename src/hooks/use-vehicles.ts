@@ -3,7 +3,8 @@ import useSWR from "swr";
 import { fetchJson } from "@/lib/utils/fetch-json";
 import type { UnavailabilityReasonName } from "@/lib/utils/unavailability";
 
-export type VehicleDisplayStatus = "available" | "in_trip" | "maintenance" | "car_booking" | "fully_booked";
+/** Calculé par le serveur à l'instant présent (`getAllVehiclesWithPositions`) ; « complet » n'existe plus (défaut 12b). */
+export type VehicleDisplayStatus = "available" | "in_trip" | "maintenance" | "car_booking";
 
 export interface Campus {
   id: string;

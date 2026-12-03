@@ -1,5 +1,8 @@
 "use client";
 
+// Administration des trajets : liste paginée, filtres (statut, véhicule, date), passagers dépliables dans la ligne
+// (demande 3 du chantier « améliorations et défauts »), modification et annulation forcée.
+
 import React, { useState } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
@@ -10,6 +13,8 @@ import {
   ArrowLeftRight,
   Edit,
   SearchX,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
@@ -20,22 +25,46 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/PageState";
 import { AdminEditTripModal } from "@/components/admin/AdminEditTripModal";
 import type { AdminTrip, AdminTripsResponse } from "@/hooks/use-trips";
+import type { VehicleWithPosition } from "@/hooks/use-vehicles";
 import { fetchJson } from "@/lib/utils/fetch-json";
 
 export default function AdminTripsPage() {
   const [page, setPage] = useState(1);
-  const [statusFilter, setStatusFilter] = useState("all"); // all, SCHEDULED, CANCELLED
+  // all ; SCHEDULED = tous les trajets non annulés (à venir, en cours et terminés) ; CANCELLED
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [vehicleFilter, setVehicleFilter] = useState(""); // "" = tous les véhicules
   const [dateFilter, setDateFilter] = useState("");
+  // Trajets dont la liste des passagers est dépliée
+  const [expandedTripIds, setExpandedTripIds] = useState<Set<string>>(() => new Set());
 
   // Construit les paramètres de l'URL
   const searchParams = new URLSearchParams();
   searchParams.set("page", page.toString());
   searchParams.set("limit", "15");
   if (statusFilter !== "all") searchParams.set("status", statusFilter);
+  if (vehicleFilter) searchParams.set("vehicleId", vehicleFilter);
   if (dateFilter) searchParams.set("date", dateFilter);
 
   const url = `/api/admin/trips?${searchParams.toString()}`;
   const { data, error, mutate } = useSWR<AdminTripsResponse>(url, fetchJson);
+
+  // Véhicules du filtre : plaque et nom, triés par plaque
+  const { data: vehicles } = useSWR<VehicleWithPosition[]>("/api/vehicles", fetchJson);
+  const vehicleOptions = [
+    { value: "", label: "Tous les véhicules" },
+    ...[...(vehicles ?? [])]
+      .sort((a, b) => a.licensePlate.localeCompare(b.licensePlate, "fr"))
+      .map((v) => ({ value: v.id, label: `${v.licensePlate} — ${v.name}` })),
+  ];
+
+  const togglePassengers = (tripId: string) => {
+    setExpandedTripIds((current) => {
+      const next = new Set(current);
+      if (next.has(tripId)) next.delete(tripId);
+      else next.add(tripId);
+      return next;
+    });
+  };
 
   // Etat pour la modale de confirmation
   const [tripToDelete, setTripToDelete] = useState<AdminTrip | null>(null);
@@ -46,6 +75,7 @@ export default function AdminTripsPage() {
 
   const resetFilters = () => {
     setStatusFilter("all");
+    setVehicleFilter("");
     setDateFilter("");
     setPage(1);
   };
@@ -94,12 +124,26 @@ export default function AdminTripsPage() {
               label="Statut"
               options={[
                 { value: "all", label: "Tous" },
-                { value: "SCHEDULED", label: "Planifiés/En cours" },
+                // Le serveur garde tout ce qui n'est pas annulé, terminés compris (défaut 12c)
+                { value: "SCHEDULED", label: "Non annulés" },
                 { value: "CANCELLED", label: "Annulés" },
               ]}
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              style={{ width: "100%" }}
+            />
+          </div>
+          <div style={{ flex: 1, minWidth: "200px" }}>
+            <Select
+              label="Véhicule"
+              aria-label="Véhicule"
+              options={vehicleOptions}
+              value={vehicleFilter}
+              onChange={(e) => {
+                setVehicleFilter(e.target.value);
                 setPage(1);
               }}
               style={{ width: "100%" }}
@@ -213,10 +257,15 @@ export default function AdminTripsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.trips.map((trip) => (
+                  {data.trips.map((trip) => {
+                    const expanded = expandedTripIds.has(trip.id);
+                    const passengersRowId = `passengers-${trip.id}`;
+                    const count = trip.passengers.length;
+
+                    return (
+                    <React.Fragment key={trip.id}>
                     <tr
-                      key={trip.id}
-                      style={{ borderBottom: "1px solid var(--color-border)" }}
+                      style={{ borderBottom: expanded ? "none" : "1px solid var(--color-border)" }}
                     >
                       <td style={{ padding: "1rem", whiteSpace: "nowrap" }}>
                         <div style={{ fontWeight: 500 }}>
@@ -295,10 +344,26 @@ export default function AdminTripsPage() {
                           </span>
                         )}
                       </td>
-                      <td style={{ padding: "1rem", textAlign: "center" }}>
-                        <div className="badge badge-neutral">
-                          {trip.passengers.length}
-                        </div>
+                      <td style={{ padding: "1rem", textAlign: "center", whiteSpace: "nowrap" }}>
+                        {count === 0 ? (
+                          <div className="badge badge-neutral" title="Aucun passager">
+                            0
+                          </div>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => togglePassengers(trip.id)}
+                            aria-expanded={expanded}
+                            aria-controls={passengersRowId}
+                            title={expanded ? "Masquer les passagers" : "Voir les passagers"}
+                            aria-label={`${expanded ? "Masquer" : "Voir"} ${count > 1 ? `les ${count} passagers` : "le passager"}`}
+                          >
+                            {/* L'en-tête de colonne dit « Passagers » : le nombre suffit, la table reste étroite */}
+                            {count}
+                            {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                          </Button>
+                        )}
                       </td>
                       <td style={{ padding: "1rem" }}>
                         {trip.status === "CANCELLED" ? (
@@ -339,7 +404,67 @@ export default function AdminTripsPage() {
                         )}
                       </td>
                     </tr>
-                  ))}
+                    {expanded && (
+                      <tr
+                        id={passengersRowId}
+                        style={{
+                          borderBottom: "1px solid var(--color-border)",
+                          backgroundColor: "var(--color-bg-secondary)",
+                        }}
+                      >
+                        <td colSpan={8} style={{ padding: "0.75rem 1rem 1rem" }}>
+                          <div
+                            className="text-muted"
+                            style={{ fontSize: "0.85rem", marginBottom: "0.5rem" }}
+                          >
+                            Passagers : {count} sur {count + trip.seatsAvailable}{" "}
+                            {count + trip.seatsAvailable > 1 ? "places" : "place"}
+                          </div>
+                          <ul
+                            style={{
+                              listStyle: "none",
+                              margin: 0,
+                              padding: 0,
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "0.5rem",
+                            }}
+                          >
+                            {trip.passengers.map((p) => (
+                              <li
+                                key={p.id}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  flexWrap: "wrap",
+                                  gap: "0.25rem 0.75rem",
+                                }}
+                              >
+                                <span style={{ fontWeight: 500 }}>
+                                  {p.userDisplayName}
+                                </span>
+                                <span
+                                  className="text-muted"
+                                  style={{ fontSize: "0.85rem" }}
+                                >
+                                  {p.userEmail}
+                                </span>
+                                <span
+                                  className={`badge ${p.addedBy === "SELF" ? "badge-success" : "badge-neutral"}`}
+                                >
+                                  {p.addedBy === "SELF"
+                                    ? "Inscrit"
+                                    : "Ajouté par le conducteur"}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
