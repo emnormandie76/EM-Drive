@@ -82,8 +82,11 @@ Chantier « mise en production » ([plan](docs/features/mise-en-production.md)),
   touche le même écran (D78) ; six étapes, questions Q1 à Q8 posées au début de leur étape. **Étape 0 faite et
   validée** (2026-12-03, plan sans code, commitée) ; **étape 1 faite et validée** (2026-12-03 : chiffres
   « Actuellement… », calendrier cliquable chargé par période, admin Trajets avec passagers et filtre par véhicule ;
-  défauts 6, 12a, 12b, 12c), commitée et poussée sur `dev-claude`, pas encore en ligne. Données fictives `demo-…`
-  sur la branche Neon `dev`. Prochaine étape : 2.
+  défauts 6, 12a, 12b, 12c), commitée et poussée sur `dev-claude`, pas encore en ligne ; **étape 2 faite et
+  validée** (2026-12-03 : encart bleu de l'accueil, un trajet par ligne avec son jour, encart cliquable, « Devenir
+  passager » vers la page du trajet, « Réserver un autre trajet », D79 à D81 ; défaut 9, `status=unfinished`),
+  commitée et poussée sur `dev-claude`, pas encore en ligne. Données fictives `demo-…` sur la branche Neon `dev`.
+  Prochaine étape : 3.
 
 L'étape en cours se lit dans le journal du plan du chantier en cours.
 
@@ -201,7 +204,7 @@ dans la grille : le demander au super-admin du portail.
 | Commande | Rôle |
 |---|---|
 | `npm run dev` | serveur de développement sur le port 3002 (D12, adresse connue du portail ; base de `DATABASE_URL` : la branche Neon `dev`). Arrêter sa tâche ne tue pas son processus `node` : l'arrêter par son port, après avoir vérifié sa ligne de commande |
-| `npm test` | Vitest : aucun réseau, aucune base, portail imité (501 tests, 30 fichiers, le 2026-12-03) ; la CI les rejoue à chaque push de `dev-claude` et `main` |
+| `npm test` | Vitest : aucun réseau, aucune base, portail imité (538 tests, 32 fichiers, le 2026-12-03) ; la CI les rejoue à chaque push de `dev-claude` et `main` |
 | `npx tsc --noEmit` | contrôle des types (0 erreur) |
 | `npm run lint` | ESLint : 0 problème depuis l'étape 3 (D5), sans aucun `eslint-disable` hors `src/generated/` ; n'en ajouter aucun |
 | `npx next typegen` | régénère les types de routes de `.next/types` après le retrait d'une route (sinon `tsc` cite l'ancienne) ; `.next/dev/types`, laissé par `next dev`, se régénère au `next dev` suivant ou peut être effacé (cache ignoré par Git) |
