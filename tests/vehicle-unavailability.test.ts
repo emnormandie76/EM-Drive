@@ -304,7 +304,7 @@ describe("getAllVehiclesWithPositions : statut tiré des périodes en cours (D67
 
   const withPeriods = (...rows: Record<string, unknown>[]) => {
     db.vehicleUnavailability.findMany.mockImplementation(findManyIn(rows));
-    return getAllVehiclesWithPositions();
+    return getAllVehiclesWithPositions(DRIVER);
   };
 
   beforeEach(() => {
@@ -372,7 +372,7 @@ describe("getAllVehiclesWithPositions : statut tiré des périodes en cours (D67
     db.trip.findFirst.mockImplementation(async ({ where }: { where: Record<string, unknown> }) =>
       "departureTime" in where && (where.departureTime as { lte?: Date }).lte ? { id: "trip-1" } : null
     );
-    const [v] = await getAllVehiclesWithPositions();
+    const [v] = await getAllVehiclesWithPositions(DRIVER);
     expect(v.displayStatus).toBe("in_trip");
   });
 });

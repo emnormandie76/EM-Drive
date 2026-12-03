@@ -1,6 +1,7 @@
 // src/hooks/use-vehicles.ts
 import useSWR from "swr";
 import { fetchJson } from "@/lib/utils/fetch-json";
+import type { NextTripView } from "@/lib/utils/next-trip";
 import type { UnavailabilityReasonName } from "@/lib/utils/unavailability";
 
 /** Calculé par le serveur à l'instant présent (`getAllVehiclesWithPositions`) ; « complet » n'existe plus (défaut 12b). */
@@ -24,11 +25,8 @@ export interface VehicleWithPosition {
   displayStatus: VehicleDisplayStatus;
   /** La période d'indisponibilité en cours (motif et dates, jamais le commentaire, D67) ; null si aucune. */
   currentUnavailability: { reason: UnavailabilityReasonName; startsAt: string; endsAt: string | null } | null;
-  nextTrip: {
-    id: string;
-    departureTime: string;
-    destination: string;
-  } | null;
+  /** Le premier trajet prévu pas encore parti (lieux, heures, places, place de l'appelant, D79) ; null sinon. */
+  nextTrip: NextTripView | null;
 }
 
 export function useVehicles(options?: { refreshInterval?: number }) {

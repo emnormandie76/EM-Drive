@@ -1,4 +1,4 @@
-// GET /api/vehicles — Liste des véhicules avec position actuelle
+// GET /api/vehicles — Liste des véhicules avec position actuelle et prochain trajet
 
 import { NextResponse } from "next/server";
 import { requireAuthSession } from "@/lib/api-helpers";
@@ -9,7 +9,8 @@ export async function GET() {
   if ("error" in auth) return auth.error;
 
   try {
-    const vehicles = await getAllVehiclesWithPositions();
+    // Le droit de devenir passager du prochain trajet se calcule pour l'appelant de la session (D79)
+    const vehicles = await getAllVehiclesWithPositions(auth.session.user.sub);
     return NextResponse.json(vehicles);
   } catch (error) {
     console.error("[API] GET /api/vehicles error:", error);

@@ -74,12 +74,15 @@ export interface AdminTripsResponse {
 }
 
 /**
- * Les cinq prochains trajets de l'appelant (conducteur ou passager). Le serveur filtre avant la limite
- * (`mine=true`) et lit l'identité dans la session (D32).
+ * « Mes trajets à venir » : les cinq premiers trajets pas encore finis de l'appelant, conducteur ou passager, le
+ * trajet en cours compris (`unfinished`, défaut 9 ; `upcoming` l'écartait dès son départ). Le serveur filtre avant
+ * la limite (`mine=true`) et lit l'identité dans la session (D32).
  */
+export const MY_TRIPS_KEY = "/api/trips?status=unfinished&mine=true&limit=5";
+
 export function useMyTrips() {
   const { data, error, isLoading, mutate } = useSWR<TripsResponse>(
-    "/api/trips?status=upcoming&mine=true&limit=5",
+    MY_TRIPS_KEY,
     fetchJson,
     {
       refreshInterval: 30000,

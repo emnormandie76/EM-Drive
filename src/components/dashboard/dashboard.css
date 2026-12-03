@@ -172,9 +172,69 @@
   margin-bottom: 0.25rem;
 }
 
-.vc-next-trip-desc {
+/* L'encart entier est un lien vers le trajet (D81) */
+.vc-next-trip-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.vc-next-trip-link:hover {
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.vc-next-trip-link:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Un trajet par ligne : « Aller », puis « Retour », chacun avec son jour (D81) */
+.vc-next-trip-leg {
+  display: grid;
+  grid-template-columns: 3.25rem 1fr;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
   font-size: 0.85rem;
   color: var(--color-text);
+}
+
+.vc-next-trip-leg-single {
+  display: block;
+}
+
+.vc-next-trip-leg-label {
+  font-weight: 600;
+  color: var(--color-info);
+}
+
+.vc-next-trip-route {
+  font-weight: 600;
+}
+
+/* Conducteur, places restantes et place de l'appelant (demande 4) */
+.vc-next-trip-meta {
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+/* « Devenir passager » (D79) : l'appel du lien, en forme de bouton */
+.vc-next-trip-cta {
+  margin-top: 0.5rem;
+  width: 100%;
+}
+
+/* « Voir le trajet » quand on ne peut pas s'inscrire */
+.vc-next-trip-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-primary);
 }
 
 .vc-actions {

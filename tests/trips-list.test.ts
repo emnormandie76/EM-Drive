@@ -14,6 +14,7 @@ vi.mock("@/lib/auth", () => ({ getSession: vi.fn(), isAdmin: vi.fn() }));
 import { prisma } from "@/lib/prisma";
 import { getSession, isAdmin } from "@/lib/auth";
 import { GET as listTripsRoute } from "@/app/api/trips/route";
+import { MY_TRIPS_KEY } from "@/hooks/use-trips";
 import { resetPrismaMock, type PrismaMock } from "./helpers/prisma-mock";
 import { DRIVER, OTHER, makeTrip } from "./helpers/fixtures";
 import { matchesWhere } from "./helpers/where-matcher";
@@ -155,5 +156,75 @@ describe("GET /api/trips?from&to — les trajets d'une période (calendrier, dé
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: "VALIDATION_ERROR" });
     expect(db.trip.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/trips?status=unfinished — « Mes trajets à venir » garde le trajet en cours (défaut 9)", () => {
+  // Le tableau de bord filtrait sur le départ (status=upcoming : départ ≥ maintenant) : pendant son trajet, le
+  // conducteur ne le voyait plus. `unfinished` filtre sur la fin : arrivée de l'aller, ou du retour.
+  const NOW = new Date("2026-12-09T12:00:00Z");
+  const h = (hours: number) => new Date(NOW.getTime() + hours * 3600_000);
+
+  const rows = [
+    makeTrip({ id: "fini", departureTime: h(-3), estimatedArrivalTime: h(-1) }),
+    makeTrip({ id: "fini-pile-maintenant", departureTime: h(-2), estimatedArrivalTime: NOW }),
+    makeTrip({ id: "en-cours", departureTime: h(-1), estimatedArrivalTime: h(1) }),
+    makeTrip({
+      id: "aller-retour-sur-le-retour",
+      type: "ROUND_TRIP",
+      departureTime: h(-6),
+      estimatedArrivalTime: h(-4),
+      returnDepartureTime: h(-1),
+      estimatedReturnArrivalTime: h(1),
+    }),
+    makeTrip({
+      id: "aller-retour-fini",
+      type: "ROUND_TRIP_OTHER",
+      departureTime: h(-8),
+      estimatedArrivalTime: h(-6),
+      returnDepartureTime: h(-3),
+      estimatedReturnArrivalTime: h(-1),
+    }),
+    makeTrip({ id: "a-venir", departureTime: h(24), estimatedArrivalTime: h(26) }),
+    makeTrip({ id: "annule-en-cours", status: "CANCELLED", departureTime: h(-1), estimatedArrivalTime: h(1) }),
+  ];
+
+  const kept = () => rows.filter((row) => matchesWhere(row, whereOfLastQuery())).map((row) => row.id);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("garde le trajet en cours et l'aller-retour sur son retour ; écarte les trajets finis et annulés", async () => {
+    const response = await list("status=unfinished");
+    expect(response.status).toBe(200);
+    expect(kept()).toEqual(["en-cours", "aller-retour-sur-le-retour", "a-venir"]);
+    expect(db.trip.findMany.mock.calls[0][0]).toMatchObject({ orderBy: { departureTime: "asc" } });
+  });
+
+  it("le tableau de bord le demande, pour l'appelant seulement, cinq au plus", async () => {
+    const query = new URL(MY_TRIPS_KEY, "http://localhost:3002").searchParams;
+    expect(query.get("status")).toBe("unfinished");
+    expect(query.get("mine")).toBe("true");
+    expect(query.get("limit")).toBe("5");
+
+    await list(query.toString());
+    expect(whereOfLastQuery()).toMatchObject(mineFilter);
+    expect(kept()).toEqual(["en-cours", "aller-retour-sur-le-retour", "a-venir"]);
+    expect(db.trip.count.mock.calls[0][0].where).toEqual(whereOfLastQuery());
+  });
+
+  it("se combine avec une période sans l'écraser", async () => {
+    await list(`status=unfinished&from=${h(-48).toISOString()}&to=${h(2).toISOString()}`);
+    expect(kept()).toEqual(["en-cours", "aller-retour-sur-le-retour"]);
+  });
+
+  it("status=upcoming garde son sens (page Trajets, « À venir ») : départ à venir seulement", async () => {
+    await list("status=upcoming");
+    expect(kept()).toEqual(["a-venir"]);
   });
 });

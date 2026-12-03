@@ -9,7 +9,7 @@ import { createTrip } from "@/lib/services/trip-service";
 import { resolveChosenPerson } from "@/lib/portail-directory";
 import { prisma } from "@/lib/prisma";
 import { getTripDisplayStatus } from "@/lib/utils/dates";
-import { parseTripPeriod, tripOverlapsPeriodWhere } from "@/lib/utils/trip-period";
+import { parseTripPeriod, tripNotEndedWhere, tripOverlapsPeriodWhere } from "@/lib/utils/trip-period";
 import { createTripSchema, parseJsonBody } from "@/lib/validators/request-schemas";
 
 // ══════════════════════════════════════════════
@@ -21,7 +21,9 @@ export async function GET(request: NextRequest) {
   if ("error" in auth) return auth.error;
 
   const searchParams = request.nextUrl.searchParams;
-  const status = searchParams.get("status") ?? "all"; // upcoming | past | all
+  // upcoming : départ à venir (page Trajets) ; unfinished : pas encore fini, en cours compris (accueil, défaut 9) ;
+  // past : départ passé ; all, ou toute autre valeur : sans filtre de temps
+  const status = searchParams.get("status") ?? "all";
   const originCampusId = searchParams.get("originCampusId");
   const vehicleId = searchParams.get("vehicleId");
   const dateStr = searchParams.get("date");
@@ -58,8 +60,13 @@ export async function GET(request: NextRequest) {
     where.OR = [{ driverSub: sub }, { passengers: { some: { userSub: sub } } }];
   }
 
+  // Conditions combinées par AND, pour ne pas écraser le OR de « mes trajets »
+  const and: Prisma.TripWhereInput[] = [];
+
   if (status === "upcoming") {
     where.departureTime = { gte: now };
+  } else if (status === "unfinished") {
+    and.push(tripNotEndedWhere(now));
   } else if (status === "past") {
     where.departureTime = { lt: now };
   }
@@ -76,7 +83,10 @@ export async function GET(request: NextRequest) {
   }
 
   if (period) {
-    where.AND = tripOverlapsPeriodWhere(period);
+    and.push(...tripOverlapsPeriodWhere(period));
+  }
+  if (and.length > 0) {
+    where.AND = and;
   }
 
   try {

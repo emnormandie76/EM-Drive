@@ -4,7 +4,8 @@
 import { prisma } from "@/lib/prisma";
 import { addMinutes, getBufferMinutes } from "@/lib/utils/dates";
 import { VehicleNotAtCampusError, VehicleUnavailableError } from "@/lib/utils/errors";
-import type { Vehicle, Campus, UnavailabilityReason } from "@/generated/prisma/client";
+import { canJoinAsPassenger } from "@/lib/validators/permission-checker";
+import type { Vehicle, Campus, Passenger, TripStatus, TripType, UnavailabilityReason } from "@/generated/prisma/client";
 
 // ══════════════════════════════════════════════
 // TYPES
@@ -21,16 +22,47 @@ export interface UnavailabilityPeriod {
   endsAt: Date | null;
 }
 
+/**
+ * Le prochain trajet d'un véhicule, tel que l'encart bleu de l'accueil le décrit (demande 4, D79, D81) : d'où à où,
+ * de quand à quand (l'aller, puis le retour), le conducteur, les places restantes et la place de l'appelant.
+ * Jamais la liste des passagers.
+ */
+export interface NextTripSummary {
+  id: string;
+  type: TripType;
+  /** Campus de départ. */
+  origin: string;
+  /** Campus d'arrivée, sinon l'adresse « Autre ». */
+  destination: string;
+  /** Où le retour ramène : le campus de départ (`ROUND_TRIP`), le campus de retour (`ROUND_TRIP_OTHER`) ; null pour un aller simple. */
+  returnTo: string | null;
+  departureTime: Date;
+  /** Arrivée de l'aller. */
+  estimatedArrivalTime: Date;
+  /** Départ du retour ; null pour un aller simple. */
+  returnDepartureTime: Date | null;
+  /** Fin du trajet : arrivée de l'aller, ou du retour pour un aller-retour. */
+  endTime: Date;
+  /** Nom du conducteur (D81), visible de tout connecté comme dans la liste des trajets ; jamais son adresse. */
+  driverName: string;
+  /** Places des passagers encore libres (le conducteur occupe une place). */
+  seatsAvailable: number;
+  /** Place de l'appelant dans ce trajet, lue dans sa session. */
+  callerRole: "driver" | "passenger" | null;
+  /**
+   * L'appelant peut devenir passager : `canJoinAsPassenger` (prévu, pas parti, pas son conducteur, pas complet) et
+   * pas déjà passager. Une indication pour l'écran : l'inscription repasse par `addPassenger`, qui décide.
+   */
+  canJoin: boolean;
+}
+
 export interface VehicleWithPosition extends Vehicle {
   currentCampus: Campus;
   displayStatus: "available" | "in_trip" | "maintenance" | "car_booking";
   /** La période d'indisponibilité en cours, la maintenance avant Car Booking (D69) ; null si aucune. */
   currentUnavailability: UnavailabilityPeriod | null;
-  nextTrip: {
-    id: string;
-    departureTime: Date;
-    destination: string;
-  } | null;
+  /** Le premier trajet prévu qui n'est pas encore parti ; null s'il n'y en a pas. */
+  nextTrip: NextTripSummary | null;
 }
 
 export interface AvailabilityQuery {
@@ -332,10 +364,11 @@ export async function getSuggestedTrips(
 // ══════════════════════════════════════════════
 
 /**
- * Retourne tous les véhicules avec leur position actuelle et statut d'affichage.
- * Utilisé pour le dashboard.
+ * Retourne tous les véhicules avec leur position actuelle, leur statut d'affichage et leur prochain trajet.
+ * Utilisé pour le dashboard. `callerSub` est l'appelant, lu dans sa session par la route (jamais dans la
+ * requête) : son droit de devenir passager du prochain trajet se calcule pour lui.
  */
-export async function getAllVehiclesWithPositions(): Promise<VehicleWithPosition[]> {
+export async function getAllVehiclesWithPositions(callerSub: string): Promise<VehicleWithPosition[]> {
   const vehicles = await prisma.vehicle.findMany({
     include: { defaultCampus: true },
   });
@@ -361,7 +394,7 @@ export async function getAllVehiclesWithPositions(): Promise<VehicleWithPosition
     // Position actuelle (une indisponibilité ne la déplace pas, D66)
     const currentCampus = await getVehicleCurrentCampus(vehicle.id);
 
-    // Prochain trajet
+    // Prochain trajet ; des passagers, seulement de quoi compter les places et situer l'appelant
     const nextTrip = await prisma.trip.findFirst({
       where: {
         vehicleId: vehicle.id,
@@ -369,7 +402,12 @@ export async function getAllVehiclesWithPositions(): Promise<VehicleWithPosition
         departureTime: { gt: now },
       },
       orderBy: { departureTime: "asc" },
-      include: { destinationCampus: true },
+      include: {
+        originCampus: { select: { name: true } },
+        destinationCampus: { select: { name: true } },
+        returnCampus: { select: { name: true } },
+        passengers: { select: { userSub: true, addedBy: true } },
+      },
     });
 
     // Trajet en cours ?
@@ -405,18 +443,60 @@ export async function getAllVehiclesWithPositions(): Promise<VehicleWithPosition
       currentCampus,
       displayStatus,
       currentUnavailability,
-      nextTrip: nextTrip
-        ? {
-            id: nextTrip.id,
-            departureTime: nextTrip.departureTime,
-            destination:
-              nextTrip.destinationCampus?.name ??
-              nextTrip.destinationOtherLabel ??
-              "Autre",
-          }
-        : null,
+      nextTrip: nextTrip ? summarizeNextTrip(nextTrip, vehicle.seats, callerSub) : null,
     });
   }
 
   return result;
+}
+
+/** Le prochain trajet tel que la requête de `getAllVehiclesWithPositions` le lit. */
+interface NextTripRow {
+  id: string;
+  type: TripType;
+  status: TripStatus;
+  driverSub: string;
+  driverDisplayName: string;
+  departureTime: Date;
+  estimatedArrivalTime: Date;
+  returnDepartureTime: Date | null;
+  estimatedReturnArrivalTime: Date | null;
+  destinationOtherLabel: string | null;
+  originCampus: { name: string };
+  destinationCampus: { name: string } | null;
+  returnCampus: { name: string } | null;
+  passengers: Pick<Passenger, "userSub" | "addedBy">[];
+}
+
+/**
+ * Ce que l'accueil dit du prochain trajet (demande 4) : les lieux et les heures, les places restantes et la place
+ * de l'appelant. Les passagers ne servent qu'à compter et à situer l'appelant : ils ne sont pas rendus.
+ */
+function summarizeNextTrip(trip: NextTripRow, vehicleSeats: number, callerSub: string): NextTripSummary {
+  const isPassenger = trip.passengers.some((passenger) => passenger.userSub === callerSub);
+  const callerRole = trip.driverSub === callerSub ? "driver" : isPassenger ? "passenger" : null;
+  const joinable = canJoinAsPassenger({ ...trip, vehicleSeats }, callerSub).allowed;
+
+  return {
+    id: trip.id,
+    type: trip.type,
+    origin: trip.originCampus.name,
+    destination: trip.destinationCampus?.name ?? trip.destinationOtherLabel ?? "Autre",
+    // Où le véhicule revient, comme `getVehiclePosition` le lit
+    returnTo:
+      trip.type === "ONE_WAY"
+        ? null
+        : trip.type === "ROUND_TRIP_OTHER"
+          ? (trip.returnCampus?.name ?? trip.originCampus.name)
+          : trip.originCampus.name,
+    departureTime: trip.departureTime,
+    estimatedArrivalTime: trip.estimatedArrivalTime,
+    returnDepartureTime: trip.type === "ONE_WAY" ? null : trip.returnDepartureTime,
+    // Fin d'un trajet (architecture §4.1) : arrivée du retour, sinon de l'aller
+    endTime: (trip.type === "ONE_WAY" ? null : trip.estimatedReturnArrivalTime) ?? trip.estimatedArrivalTime,
+    driverName: trip.driverDisplayName,
+    seatsAvailable: Math.max(0, vehicleSeats - 1 - trip.passengers.length),
+    callerRole,
+    canJoin: joinable && !isPassenger,
+  };
 }

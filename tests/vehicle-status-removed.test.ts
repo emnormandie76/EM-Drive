@@ -122,7 +122,7 @@ beforeEach(() => {
 
 describe("aucun champ status sur un véhicule", () => {
   it("getAllVehiclesWithPositions", async () => {
-    const [vehicle] = await getAllVehiclesWithPositions();
+    const [vehicle] = await getAllVehiclesWithPositions(DRIVER);
     expect(vehicle).not.toHaveProperty("status");
     expect(vehicle).toMatchObject({ id: "vehicle-1", displayStatus: "available" });
   });

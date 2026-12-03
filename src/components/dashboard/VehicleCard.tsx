@@ -1,11 +1,12 @@
 // src/components/dashboard/VehicleCard.tsx
 import React from "react";
-import { Ban, Car, MapPin, Users, Calendar } from "lucide-react";
+import { ArrowRight, Ban, Car, MapPin, Users, Calendar, UserPlus } from "lucide-react";
 import { Card, CardBody, CardHeader, CardTitle, CardFooter } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import Link from "next/link";
 import { VehicleWithPosition } from "@/hooks/use-vehicles";
 import { VehicleStatusBadge } from "@/components/vehicles/VehicleStatusBadge";
+import { bookButtonLabel, describeNextTrip, nextTripLinkLabel } from "@/lib/utils/next-trip";
 import { formatPeriod, UNAVAILABILITY_LABELS } from "@/lib/utils/unavailability";
 import "./dashboard.css";
 
@@ -15,6 +16,11 @@ interface VehicleCardProps {
 }
 
 export function VehicleCard({ vehicle, hideActions = false }: VehicleCardProps) {
+  const nextTrip = vehicle.nextTrip;
+  const next = nextTrip ? describeNextTrip(nextTrip) : null;
+  const linkLabel = nextTrip ? nextTripLinkLabel(nextTrip, new Date()) : null;
+  const bookLabel = bookButtonLabel(nextTrip);
+
   return (
     <Card hover className="vehicle-card">
       <CardHeader className="vc-header">
@@ -50,16 +56,43 @@ export function VehicleCard({ vehicle, hideActions = false }: VehicleCardProps) 
           </div>
         )}
 
-        {vehicle.nextTrip && (
-          <div className="vc-next-trip">
+        {/* D81 : tout l'encart mène au trajet ; D79 : « Rejoindre ce trajet » y applique les règles, le serveur décide */}
+        {nextTrip && next && (
+          <Link
+            href={`/trips/${nextTrip.id}`}
+            className="vc-next-trip vc-next-trip-link"
+            aria-label={`${linkLabel} : ${next.text}`}
+          >
             <div className="vc-next-trip-title">
-              <Calendar size={14} />
-              Prochain trajet
+              <Calendar size={14} aria-hidden="true" />
+              Prochain trajet · {next.kind}
             </div>
-            <div className="vc-next-trip-desc">
-              Vers <strong>{vehicle.nextTrip.destination}</strong> le {new Date(vehicle.nextTrip.departureTime).toLocaleDateString("fr-FR", { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+            {next.legs.map((leg) => (
+              <div key={leg.label ?? "aller-simple"} className={leg.label ? "vc-next-trip-leg" : "vc-next-trip-leg vc-next-trip-leg-single"}>
+                {leg.label && <span className="vc-next-trip-leg-label">{leg.label}</span>}
+                <div>
+                  <div className="vc-next-trip-route">{leg.route}</div>
+                  <div>{leg.schedule}</div>
+                </div>
+              </div>
+            ))}
+            <div className="vc-next-trip-meta">{next.driver}</div>
+            <div className="vc-next-trip-meta">
+              {next.seats}
+              {next.role && <> · {next.role}</>}
             </div>
-          </div>
+            {linkLabel === "Devenir passager" ? (
+              <span className="btn btn-primary btn-sm vc-next-trip-cta">
+                <UserPlus size={16} aria-hidden="true" />
+                Devenir passager
+              </span>
+            ) : (
+              <span className="vc-next-trip-more">
+                Voir le trajet
+                <ArrowRight size={14} aria-hidden="true" />
+              </span>
+            )}
+          </Link>
         )}
       </CardBody>
       
@@ -70,13 +103,14 @@ export function VehicleCard({ vehicle, hideActions = false }: VehicleCardProps) 
               Calendrier
             </Link>
             {/* Indisponible (maintenance, Car Booking), pas de lien : un bouton désactivé dans un lien laisse passer le clic */}
+            {/* D80 : « Réserver un autre trajet » quand l'encart du prochain trajet s'affiche */}
             {vehicle.displayStatus === "maintenance" || vehicle.displayStatus === "car_booking" ? (
               <Button variant="primary" className="w-full" disabled>
-                Réserver
+                {bookLabel}
               </Button>
             ) : (
               <Link href={`/trips/new?vehicleId=${vehicle.id}&originCampusId=${vehicle.currentCampus.id}`} className="btn btn-primary w-full">
-                Réserver
+                {bookLabel}
               </Link>
             )}
           </div>
