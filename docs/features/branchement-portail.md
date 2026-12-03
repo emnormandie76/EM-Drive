@@ -1,6 +1,7 @@
 # Chantier — Branchement au portail : la nouvelle adresse de l'Espace Admission (P-05)
 
-> **Statut au 2026-11-10 :** **étapes 0, 1 et 2 faites et validées ; livraison de l'étape 1 en cours (avance de `main`).**
+> **Statut au 2026-12-03 :** **chantier terminé** : étapes 0, 1 et 2 faites, validées et livrées ; vérification en
+> ligne faite le 2026-12-03.
 > Historique : étape 0 faite, sans code, et validée. Le portail s'affiche
 > désormais « Espace Admission ». Il a basculé sur `https://espace-admission.vercel.app` le 2026-11-10 à 10 h 13
 > (G32). Le propriétaire a redéployé la production d'EM Drive avec la nouvelle `PORTAIL_ISSUER` et changé
@@ -233,7 +234,9 @@ Elle vient après la livraison de l'étape 3 des indisponibilités (D74).
   `"name":"Espace Admission"`, `id` `portail` ; CSP sur la nouvelle origine.*
 - [x] Validation, commit à part, livraison selon le mémo §4.1 (avance de `main` sur demande). *Validée par le
   propriétaire le 2026-11-10 ; commits puis avance de `main` à sa demande.*
-- [ ] Vérification en ligne (§4.2) : textes de `/login`, `/api/auth/providers` (« Espace Admission »), CSP.
+- [x] Vérification en ligne (§4.2) : textes de `/login`, `/api/auth/providers` (« Espace Admission »), CSP.
+  *Faite le 2026-12-03, sans session : bouton « Se connecter avec l'Espace Admission », lien « Ouvrir l'Espace
+  Admission », `"name":"Espace Admission"`, `form-action 'self' https://espace-admission.vercel.app`.*
 
 ### Étape 2 — La bascule (faite par le propriétaire le 2026-11-10 ; reste à constater)
 
@@ -279,3 +282,4 @@ C'est l'étape 2 du P-05, réduite par sa mise à jour de 10 h 30.
 | 2026-11-10 | 0 | **Étape 0 validée par le propriétaire**, en même temps que l'étape 3 des indisponibilités (« je valide tout »). Ordre de D74 respecté : d'abord les deux commits de l'étape 3 (`3ae054e` pour le code, `be604b4` pour les docs), puis la ligne du chantier dans `CLAUDE.md` et ce commit à part. Aucun code. | **Prochaine étape : 1**, une fois l'étape 3 des indisponibilités livrée jusqu'à sa migration. Le propriétaire annonce « P-05 fait » à l'agent du portail une fois l'étape 1 livrée, ou dès maintenant pour l'étape 0. |
 | 2026-11-10 | 1 | **Début d'étape**, sur demande du propriétaire (« fais-moi le rename »), une fois l'étape 3 des indisponibilités livrée (D74 rempli). Départ : `dev-claude` sur `79d0ec8`, arbre propre. Guide Next des pages et mises en page parcouru (règle 11) : seuls des textes changent, aucune API de Next. **Code** : textes de `PortalSignInButton.tsx`, `login/page.tsx`, `unauthorized/page.tsx`, `admin/page.tsx` et des deux messages de l'annuaire (`errors.ts`) ; `name` du fournisseur (D75) ; cinq commentaires d'en-tête ; valeur d'essai de `tests/security-headers.test.ts` (D76) ; `.env.example`. **Docs** : `CLAUDE.md`, `README.md`, architecture (§1, §2.1, table des écrans, CSP §8.1), mémo (§0, §1, §1.1, §3, §4.2, §4.3 avec le piège 1). `git grep` : il ne reste que l'ancienne adresse citée comme redirection et « le portail » pour le projet. Vérifications : 467 tests verts, `tsc` 0, lint 0, build puis `tsc` 0. Essai sur le poste : conforme (§6, étape 1). | **Aucun test d'abord** : un texte ne protège rien, et aucun test ne lisait ces textes (§4, écart 3). `/admin` et les deux messages de l'annuaire ne se voient qu'avec une session : relus dans le code, pas à l'écran. **Rien n'est commité.** Reste : validation, commit à part, livraison (avance de `main`, sur demande) et vérification en ligne. |
 | 2026-11-10 | 1 | **Étape 1 validée par le propriétaire** (« je valide la partie faite, commit et push, tout sur `main` après »). Contrôles relancés avant les commits : 467 tests verts (27 fichiers), `tsc` 0, lint 0. Deux commits (code, puis docs), push de `dev-claude`, puis avance de `main` (`origin/main` était sur `15228b8`, `main` locale en retard). | Reste : vérification en ligne une fois le déploiement de `main` prêt (§4.2), puis le propriétaire annonce « P-05 fait » à l'agent du portail. |
+| 2026-12-03 | 1 | **Vérification en ligne**, faite pendant l'étape 0 du chantier [améliorations et défauts](ameliorations-et-defauts.md) (le propriétaire demandait de « remettre l'Espace Admission » à la connexion). Requêtes sans session : textes de `/login`, `/api/auth/providers` et CSP conformes. **Chantier terminé.** | Le MCP Vercel répond 403 sur l'équipe : le déploiement servi n'a pas pu être relu. Si le propriétaire voit encore « portail » à la connexion, c'est sans doute une page de l'Espace Admission lui-même (G25). |

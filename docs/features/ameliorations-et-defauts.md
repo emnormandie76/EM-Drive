@@ -1,0 +1,320 @@
+# Chantier — Améliorations demandées et défauts relevés
+
+> **Statut au 2026-12-03 :** **étape 0 faite et validée** (plan écrit, sans code). **Étape 1 en cours.**
+> Source : demande du propriétaire du 2026-12-03 (dix demandes), classées en trois niveaux par l'agent et
+> validées (D77). Les défauts relevés pendant l'analyse du code s'y ajoutent (§4, D78). Branche de travail :
+> `dev-claude`. Décisions à partir de D77 ; les précédentes sont dans les autres plans de `docs/features/`.
+
+---
+
+## 0. Mode d'emploi pour un agent
+
+- **À lire** : `CLAUDE.md` ; ce plan en entier ; le plan [mise-en-production](mise-en-production.md) §0 et §4
+  (pièges 6, 14 et 15) ; [`architecture/mise-en-production.md`](../architecture/mise-en-production.md) (§2.4
+  règles, §3 écrans, §4 routes, §4.1 algorithmes) ; [`memory/memory-exploitation.md`](../memory/memory-exploitation.md)
+  §2 (migrations), §4 (livrer, vérifier, revenir en arrière) et §5 (dette) ; [`edgecase.md`](../edgecase.md) ; le
+  guide Next de ce que l'étape touche (`node_modules/next/dist/docs/`, règle 11).
+- **Mêmes règles que les chantiers précédents** : **une étape par session**, compte rendu, puis attente de la
+  validation explicite du propriétaire. **Tests d'abord** pour tout ce qui garde ou calcule (droits, conflits,
+  disponibilité, dates, export), vus en échec puis verts. Un test qui échoue ne s'affaiblit pas. Pas de commit ni
+  de push sans demande.
+- **Questions** : celles du §2.2 se posent **au début de leur étape**, par questions à cocher (quatre au plus, la
+  recommandation en premier), puis passent au §2.1 avec leur numéro D.
+- **Écrans** : Vitest tourne sans DOM. Une règle d'écran qui compte (calcul d'heure, créneau cliquable, lecture
+  de l'adresse, contenu d'un export) s'écrit dans une **fonction pure, testée**. Le reste se vérifie par un **essai
+  réel joué par l'agent** dans Chrome sur `localhost:3002`, une fois que le propriétaire a ouvert la session
+  lui-même. Viser les boutons par leur texte ou leur classe (piège 15), et ne déclencher aucun dialogue du navigateur.
+- **Fin de chaque étape** (règle 6) : `npm test` **par PowerShell** (sous Bash, Vitest échoue : piège 6 du plan
+  [branchement-portail](branchement-portail.md)), `npx tsc --noEmit`, `npm run lint`. Si une route ou une page
+  change : build avec une `DATABASE_URL` factice, puis `tsc` (piège 14). Ensuite : essai réel ; documents de
+  contexte mis à jour (architecture §3 et §4, `edgecase.md` si une règle change, mémo §5 pour la dette réglée) ;
+  journal (§8) ; compte rendu ; arrêt. Livraison sur demande seulement (mémo §4.1).
+
+---
+
+## 1. Les demandes du propriétaire (2026-12-03)
+
+Reformulées seulement pour la lecture. **Numérotées dans l'ordre du classement validé** (D77), qui n'est pas
+l'ordre de la demande d'origine (indiqué entre crochets).
+
+**Prioritaire**
+
+1. [1] Ajouter le mot « actuellement » dans les chiffres (KPI) de l'accueil.
+2. [6] Pouvoir **cliquer sur un trajet de l'emploi du temps** d'une voiture : on arrive sur le trajet, pour s'y
+   inscrire comme passager ou simplement le voir.
+3. [4] Admin → Trajets : pouvoir **voir les passagers** dans le tableau, et **filtrer par voiture** (plaque
+   d'immatriculation).
+4. [7] Accueil, état de la flotte : **mieux décrire le prochain trajet**. Aujourd'hui on lit seulement « Vers ville,
+   date ». Il faut lire d'où à où et de quand à quand. Ajouter un bouton **« Devenir passager »** dans l'encart
+   bleu. Le bouton « Réserver » devient **« Réserver un autre trajet »**, pour lever l'ambiguïté.
+5. [2] Afficher l'heure estimée sous l'heure de départ et sous l'heure de retour saisies, **à l'étape Recherche** de
+   la réservation, au lieu de la page de confirmation.
+
+**Moyen**
+
+6. [3] Afficher le **prochain départ disponible** (s'il y en a un) depuis le campus de départ, à l'étape Recherche.
+7. [9] **Réserver une voiture depuis son emploi du temps** : on parcourt le calendrier, on voit que le 17 est libre,
+   on clique, et c'est parti.
+8. [8] Page Trajets : pouvoir **filtrer par voiture**. Motif donné : certaines personnes ne savent pas conduire une
+   boîte automatique, ou une boîte manuelle.
+
+**À la fin**
+
+9. [5] Pouvoir **exporter en Excel** les données du site (trajets, journal d'audit).
+
+**Déjà fait**
+
+10. [10] Remettre « l'Espace Admission » au lieu du mot « portail » à la connexion (§3.1).
+
+---
+
+## 2. Décisions
+
+### 2.1. Tranchées
+
+| # | Date | Question | Réponse |
+|---|---|---|---|
+| D77 | 2026-12-03 | Dans quel ordre traiter les dix demandes ? | **Classement en trois niveaux, validé par le propriétaire** (« OK ça me va ») : **prioritaire** (petit, visible, sans migration), demandes 1 à 5 ; **moyen** (nouvelle logique serveur, ou une définition à trancher), demandes 6 à 8 ; **à la fin**, demande 9 ; **déjà fait**, demande 10 (§3.1). |
+| D78 | 2026-12-03 | Que faire des défauts relevés pendant l'analyse ? | **Les noter pour les corriger** (demande du propriétaire). Chacun se corrige **à l'étape qui touche le même écran** (§4, §6), pour ne pas rouvrir deux fois le même fichier. Organisation proposée par l'agent ; elle vaut une fois l'étape 0 validée. |
+
+### 2.2. À trancher au début de l'étape concernée
+
+La recommandation de l'agent vient en premier.
+
+| # | Étape | Question | Options |
+|---|---|---|---|
+| Q1 | 2 | Que fait « Devenir passager » dans l'encart bleu ? | **(a) Mène à la page du trajet**, où « Rejoindre ce trajet » existe déjà avec ses règles et ses messages (`PassengerList.tsx` l. 132-139) : aucune écriture nouvelle. (b) Inscrit directement depuis l'accueil : un clic de moins, mais il faut calculer le droit de rejoindre pour chaque véhicule dans `/api/vehicles`, et une confirmation. |
+| Q2 | 2 | Quand le bouton dit-il « Réserver un autre trajet » ? | **(a) Seulement quand l'encart bleu s'affiche** (la voiture a un prochain trajet) ; sinon « Réserver ». (b) Toujours. |
+| Q3 | 3 | L'heure estimée quitte-t-elle le récapitulatif de la confirmation ? | **(a) Non : elle est sous les champs de la recherche et reste dans le récapitulatif**, qui doit rester complet. (b) Oui, retirée de la confirmation (lecture littérale de « au lieu de »). |
+| Q4 | 3 | Que veut dire « prochain départ disponible » ? | **(a) Le prochain trajet prévu qui part de ce campus et qui a des places libres** (covoiturage ; « s'il y en a » colle à ce sens). Sous-questions : toutes destinations ou celle choisie ; à partir de quand (date saisie, sinon maintenant). (b) Le prochain moment où une voiture sera libre à ce campus (utile quand la recherche ne trouve rien). |
+| Q5 | 4 | Comment réserve-t-on depuis le calendrier ? | **(a) Un clic sur un créneau libre ouvre la réservation préremplie** : date et heure en vue Semaine, date seule en vue Mois. (b) On choisit un créneau, puis un bouton « Réserver ce créneau ». |
+| Q6 | 5 | Filtrer par quoi ? | **(a) Par véhicule et par boîte de vitesses** : un champ `transmission` (manuelle ou automatique) ajouté aux véhicules par une migration additive, sur accord ; le propriétaire saisit la valeur de chaque voiture dans l'admin ; filtre sur la page Trajets **et** dans les résultats de la recherche, là où le conducteur choisit sa voiture. (b) Par véhicule seulement : aucune migration, la route sait déjà filtrer. En attendant, sans code : nommer les voitures « Clio (manuelle) » dans l'admin. |
+| Q7 | 6 | Quel format d'export ? | **(a) CSV lisible par Excel** (séparateur `;`, BOM UTF-8, pour Excel en français) : aucune dépendance, dans un dépôt public. (b) Un vrai `.xlsx` : une bibliothèque de plus (à choisir avec soin : le paquet npm `xlsx` n'est plus tenu à jour). |
+| Q8 | 6 | Chaque export s'écrit-il dans le journal d'audit ? | **(a) Oui** : un export sort des noms et des adresses ; il faut une nouvelle valeur d'`AuditAction`, donc une migration additive, sur accord. (b) Non. |
+
+---
+
+## 3. Point de départ (relevé du 2026-12-03)
+
+**Dépôt.** `dev-claude` sur `4c0b062`, égal à `origin/dev-claude` et à `origin/main` ; arbre propre avant ce plan.
+Aucun code touché à l'étape 0 : tests non relancés (467 verts au dernier relevé, étape 1 du P-05).
+
+**Production**, relue sans session (requêtes publiques) : `/login` 200, bouton « Se connecter avec l'Espace
+Admission », lien « Ouvrir l'Espace Admission » ; `/api/auth/providers` : `portail`, `"name":"Espace Admission"` ;
+CSP `form-action 'self' https://espace-admission.vercel.app`.
+
+**Base de production** (branche Neon `main`, `SELECT` seul) : 6 trajets, dont 2 allers simples prévus, 3 annulés et
+1 aller-retour prévu ; **aucun trajet vers une adresse « Autre »** (défaut 1 : aucune donnée à corriger ce jour).
+
+**MCP Vercel** : `list_deployments` répond **403** (« Not authorized … scope em-normandie1 ») : l'accès du MCP à
+l'équipe est perdu. Le propriétaire le réautorise avant la première livraison (l'outil `authorize_team_access`
+rend un lien à lui montrer).
+
+### 3.1. Demande 10 : déjà faite
+
+Faite le 2026-11-10 (chantier P-05, commit `807b985`), en ligne, vérifiée ci-dessus. Aucun texte visible du code
+ne dit plus « portail » (`git grep` : seuls des commentaires et des noms techniques, G27). Si le propriétaire voit
+encore « portail » à la connexion, il dit sur quel écran. Ce peut être une page de l'Espace Admission lui-même :
+elle ne nous appartient pas (G25), et c'est l'agent du portail qui la change.
+
+### 3.2. Ce que fait le code pour chaque demande
+
+| Demande | Aujourd'hui | Fichiers |
+|---|---|---|
+| 1. KPI | Libellés « Flotte Totale », « Disponibles », « En Trajet », « Indisponibles » | `src/components/dashboard/FleetOverview.tsx` l. 31, 43, 55, 67 |
+| 2. Calendrier cliquable | Un trajet est un simple bloc, sans lien. La page du trajet a déjà « Rejoindre ce trajet » | `src/components/vehicles/VehicleCalendar.tsx` l. 180-200 (semaine), 266-282 (mois) ; `src/components/trips/PassengerList.tsx` l. 132-139 |
+| 3. Admin Trajets | La route renvoie déjà les passagers en entier (`include passengers`) et sait filtrer par `vehicleId`. L'écran n'affiche que leur nombre, et ne propose pas le filtre | `src/app/admin/trips/page.tsx` l. 92-127, 298-302 ; `src/app/api/admin/trips/route.ts` l. 20, 33-35, 57 |
+| 4. Encart bleu | `nextTrip` ne porte que `id`, `departureTime`, `destination` ; affiché « Vers X le date » | `src/lib/services/vehicle-service.ts` l. 29-33, 365-373, 408-417 ; `src/components/dashboard/VehicleCard.tsx` l. 53-81 ; `src/hooks/use-vehicles.ts` l. 26-30 |
+| 5. Heure estimée | Calculée au clic sur « Rechercher » (`/api/geo/directions`), affichée seulement dans le récapitulatif | `src/components/trips/StepSearch.tsx` l. 151-178 ; `src/components/trips/StepConfirm.tsx` l. 221-232, 268-279 |
+| 6. Prochain départ | La recherche propose déjà des covoiturages : même campus, ±2 h, places libres (filtre de destination inopérant : défaut 2) | `vehicle-service.ts` `getSuggestedTrips` l. 288-328 ; `src/app/api/vehicles/availability/route.ts` ; `src/components/trips/TripWizard.tsx` l. 103-131 |
+| 7. Réserver depuis le calendrier | L'assistant ne lit que `originCampusId` dans l'adresse ; le formulaire n'a ni date ni heure de départ préremplies | `src/app/trips/new/page.tsx` l. 12-14 ; `StepSearch.tsx` l. 18-27, 67-89 |
+| 8. Filtre par voiture | `GET /api/trips` accepte déjà `vehicleId` ; la page ne propose que statut, campus et date. Le schéma ne dit pas si une boîte est manuelle ou automatique | `src/app/trips/page.tsx` l. 67-92 ; `src/app/api/trips/route.ts` l. 25, 38 ; `prisma/schema.prisma` (modèle `Vehicle`) |
+| 9. Export | Rien. Le journal se lit par `getAuditLogs`, page par page | `src/app/api/admin/audit/route.ts` ; `src/lib/services/audit-service.ts` ; `src/app/admin/audit/page.tsx` |
+
+---
+
+## 4. Défauts relevés (2026-12-03)
+
+Tous vérifiés dans le code ; les défauts 2 et 5 figuraient déjà au mémo §5 (« relevés à l'étape 3, non corrigés »).
+
+| # | Défaut | Où | Effet | Étape |
+|---|---|---|---|---|
+| 1 | Une destination « Autre adresse » s'enregistre en **`ROUND_TRIP`** au lieu de `ROUND_TRIP_OTHER`, **sans coordonnées** (`destinationOtherLat/Lng` jamais envoyées) | `StepConfirm.tsx` l. 79-104 (type l. 81) | Le calendrier du véhicule affiche une destination vide pour ces trajets (`vehicles/[id]/calendar/page.tsx` l. 70 ne lit le libellé que pour `ROUND_TRIP_OTHER`) ; la modale admin montre « Aller-retour » au lieu d'« Aller-retour prolongé ». Aucun trajet touché en production ce jour (§3) | 3 |
+| 2 | Les **covoiturages suggérés ignorent la destination** : l'assistant n'envoie pas `destinationCampusId` | `StepSearch.tsx` l. 192-200 ; `getSuggestedTrips` l. 300-301 | Tout trajet du campus à ±2 h est proposé comme « correspondant à vos critères », quelle que soit sa destination. S'y ajoutent les trajets déjà partis (fenêtre de −2 h) et ceux que l'on conduit ou où l'on est déjà inscrit | 3 |
+| 3 | **Itinéraire en échec compté 1 h**, sans le dire | `StepSearch.tsx` l. 159 (`durationMin \|\| 60`) | Sur un 429 (20 calculs par minute et par personne, D44) ou un 502, la réservation part avec une arrivée fausse, et les conflits se calculent sur un créneau faux | 3 |
+| 4 | Erreur de la recherche de véhicules : **le message du serveur est perdu** (`fetch` direct au lieu de `fetchJson`) | `StepSearch.tsx` l. 202-203 | Toujours « Erreur lors de la recherche des véhicules. », jamais la cause | 3 |
+| 5 | Le bouton **« Réserver » d'une carte de véhicule passe `vehicleId`, que l'assistant ignore** | `VehicleCard.tsx` l. 78 ; `trips/new/page.tsx` l. 12 | Le véhicule n'est pas présélectionné : il faut le retrouver dans les résultats | 4 |
+| 6 | **Calendrier du véhicule incomplet** : il lit `/api/trips?vehicleId=…&status=upcoming` sans limite, donc les **20 premiers** trajets à venir (limite par défaut de la route) ; `upcoming` veut dire « départ ≥ maintenant », d'où **ni le trajet en cours ni les passés** | `vehicles/[id]/calendar/page.tsx` l. 27-30 ; `api/trips/route.ts` l. 29, 48-49 | Calendrier faux dès le 21e trajet, sans le dire ; semaine courante sans le trajet en cours | 1 |
+| 7 | **Page Trajets : 20 trajets au plus**, sans pagination ni mention | `trips/page.tsx` l. 30-39 ; `api/trips/route.ts` l. 29 | Les trajets suivants sont invisibles | 5 |
+| 8 | **Page Trajets : campus d'arrivée du retour vide** sur les cartes d'aller-retour : `GET /api/trips` n'inclut pas `returnCampus` | `api/trips/route.ts` l. 69-74 ; `TripCard.tsx` l. 92 | Ligne de retour sans lieu d'arrivée | 5 |
+| 9 | **Accueil : un trajet en cours disparaît de « Mes trajets à venir »** (`status=upcoming`, départ ≥ maintenant) | `use-trips.ts` l. 82 ; `UpcomingTrips.tsx` l. 39-40 | Pendant son trajet, le conducteur ne le voit plus ; le badge « En cours » prévu par la carte ne s'affiche jamais | 2 |
+| 10 | **Filtres par date au fuseau du serveur** (UTC sur Vercel) : `setHours` sur une date analysée en UTC | `api/trips/route.ts` l. 54-63 ; `api/admin/trips/route.ts` l. 37-46 | Un trajet entre 0 h et 1 h (2 h l'été), heure de Paris, est rangé à la veille | 5 |
+| 11 | **Date minimale de la recherche calculée en UTC** (`toISOString`) | `StepSearch.tsx` l. 281, 319 | Entre 0 h et 1 h (2 h l'été), la veille reste proposée | 3 |
+| 12a | Vue Semaine : un trajet avant 6 h ou après 23 h est **coupé sans le signaler** | `VehicleCalendar.tsx` l. 163-174 | Heure de départ ou de fin trompeuse | 1 |
+| 12b | Statut `fully_booked` compté dans les KPI, **jamais calculé** (code mort) | `FleetOverview.tsx` l. 17 ; `vehicle-service.ts` l. 26, 392-401 | Aucun, sinon de la confusion | 1 |
+| 12c | Admin Trajets : le filtre « Planifiés/En cours » **compte aussi les terminés** (tout ce qui n'est pas annulé) | `admin/trips/page.tsx` l. 97 ; `api/admin/trips/route.ts` l. 25-31 | Libellé faux | 1 |
+| 12d | Carte de la page Trajets : badge **« Passé » dès le départ**, même pendant le trajet | `TripCard.tsx` l. 35-39 | Un trajet en cours paraît fini | 5 |
+
+---
+
+## 5. Pièges connus
+
+1. **Vitest sans DOM** (§0) : la logique d'un écran va dans une fonction pure, testée.
+2. **`npm test` par PowerShell** ; sous Bash, Vitest échoue sur tous les fichiers (casse du lecteur).
+3. **Toute route nouvelle** (prochain départ, export, position à une date…) s'inscrit dans
+   `tests/helpers/access-policy.ts`, faute de quoi `npm test` échoue ; elle passe par `requireAuthSession()` ou
+   `requireAdminSession()` (règle 9) et figure dans l'architecture §4.
+4. **Itinéraires** (demande 5, défaut 3). La règle 7 interdit tout appel à quota sans accord, et les tests ne
+   touchent jamais le réseau. `/api/geo/directions` est limitée à 20 calculs par minute et par personne (D44).
+   L'heure estimée « en direct » se calcule donc **une fois par paire départ-destination**, mise en mémoire ; un
+   changement d'heure se recalcule localement, sans appel. En production, sans `ORS_API_KEY`, la durée est une
+   estimation à vol d'oiseau (mémo §5). Lors de l'essai sur le poste, couper OpenRouteService dans la page.
+5. **Fuseau horaire** (défauts 10 et 11, demandes 6, 7 et 9). Le serveur tourne en UTC sur Vercel, et Paris est à
+   UTC+1 l'hiver, UTC+2 l'été. Tout « jour » calculé côté serveur se calcule en `Europe/Paris`. `date-fns` v4 n'a
+   pas les fuseaux sans `@date-fns/tz` : ajouter une dépendance est une décision à poser, sinon `Intl`. Tester
+   une date d'hiver et une date d'été.
+6. **Préremplir n'est jamais réserver** (demandes 4 et 7, défaut 5). Les paramètres de l'adresse se valident :
+   un identifiant inconnu ou une date illisible s'ignore. Le véhicule présélectionné repasse par la recherche
+   (`getAvailableVehicles`), puis par la revérification à l'écriture (`assertVehicleBookable`, D62). Un bouton
+   ou un créneau affiché « libre » n'est qu'une indication : le serveur décide.
+7. **Données personnelles** (demandes 3 et 9). Noms et adresses sont visibles de tout connecté (cas limite 7, D45,
+   accepté). Un export, lui, les fait sortir de l'application : admin seulement, et il faut **neutraliser les
+   formules**. Une cellule qui commence par `=`, `+`, `-`, `@`, une tabulation ou un retour chariot se préfixe
+   d'une apostrophe. Le volume se borne par une période, car la durée d'une fonction Vercel est limitée.
+8. **Migration** (Q6, Q8) : rédigée à la main, additive, sur accord du propriétaire. Elle s'applique sur la
+   branche Neon `main` puis `dev`, **avant** le code qui en dépend (mémo §2 et §4.1 point 4). Le port 5432 est
+   fermé sur le réseau de l'entreprise (partage de connexion). Une migration ne se modifie plus une fois
+   appliquée.
+9. **Revenir en arrière** (mémo §4.3) : les déploiements d'avant le 2026-11-10 sont inutilisables. Corriger en
+   avant.
+10. **Essai réel** : l'annuaire est fermé sur le client `dev` (503 attendu), donc les ajouts de passagers par
+    recherche ne se rejouent qu'en production. L'agent ne se connecte jamais lui-même et ne crée aucun compte.
+
+---
+
+## 6. Étapes
+
+### Étape 0 — Analyse et plan, sans code (2026-12-03)
+
+- [x] Code lu pour chaque demande (§3.2) ; production et base relues en lecture seule (§3).
+- [x] Classement en trois niveaux proposé, puis validé par le propriétaire (D77).
+- [x] Défauts relevés et vérifiés (§4) ; leur place dans les étapes (D78).
+- [x] Questions à trancher listées avec leur recommandation (§2.2).
+- [x] Plan écrit ; index [`docs/README.md`](../README.md) ; `CLAUDE.md` (« Phase en cours »).
+- [x] Validation du propriétaire ; commit à part, à sa demande. *Validée le 2026-12-03 (« Validée, commiter »).*
+
+### Étape 1 — Accueil, calendrier, admin Trajets (demandes 1, 2, 3 ; défauts 6, 12a, 12b, 12c)
+
+Aucune question à poser : tout est décidé.
+
+- [ ] **KPI** (demande 1) : « Actuellement disponibles », « Actuellement en trajet », « Actuellement
+  indisponibles » ; « Flotte totale » ne change pas, car ce n'est pas un état. Libellés à montrer au compte rendu.
+- [ ] **Défaut 12b** : retirer `fully_booked`, jamais calculé (types, badge, KPI), ou dire au compte rendu pourquoi
+  il reste.
+- [ ] **Calendrier cliquable** (demande 2) : chaque trajet, en vue Semaine comme en vue Mois, est un lien vers
+  `/trips/[id]`, utilisable au clavier. « +n autres » en vue Mois : mener au jour, ou à la vue Semaine de ce jour.
+- [ ] **Défaut 6** : le calendrier charge les trajets **de la période affichée**, trajet en cours et trajets passés
+  compris, sans limite de 20. Par exemple, `from` et `to` validés sur `GET /api/trips`, ou une route dédiée
+  (piège 3). Tests du filtre (avec `where-matcher`).
+- [ ] **Défaut 12a** : un trajet coupé par la grille de 6 h à 23 h le signale (heure réelle affichée, flèche).
+- [ ] **Admin Trajets** (demande 3) : les passagers se voient dans la ligne, en liste dépliable ou en bulle (nom,
+  adresse, « Inscrit » ou « Ajouté par le conducteur »). Filtre par véhicule : liste des véhicules (plaque et nom),
+  sur `vehicleId`, que la route accepte déjà. La pagination revient à la page 1 quand le filtre change.
+- [ ] **Défaut 12c** : le libellé du filtre de statut dit ce qu'il filtre (« Non annulés »), ou bien le filtre
+  distingue à venir, en cours et terminés.
+- [ ] Fin d'étape (§0).
+
+### Étape 2 — L'encart bleu de l'accueil (demande 4 ; défaut 9)
+
+- [ ] Poser Q1 et Q2.
+- [ ] `nextTrip` enrichi dans `getAllVehiclesWithPositions` et dans son type client : origine, destination, type,
+  départ, fin (arrivée de l'aller, ou du retour pour un aller-retour), places restantes ; si Q1 = (b), droit de
+  rejoindre pour l'appelant, calculé par `canJoinAsPassenger`. Tests du service (client Prisma simulé).
+- [ ] Affichage du type « Le Havre → Caen · mer. 17 déc., 9 h 00 → 18 h 30 », avec le retour s'il y en a un.
+  Mise en forme dans une fonction pure, testée.
+- [ ] Bouton **« Devenir passager »** selon Q1 : caché quand le trajet est complet ou parti, et quand l'appelant
+  en est le conducteur ou déjà passager.
+- [ ] « Réserver » → **« Réserver un autre trajet »** selon Q2.
+- [ ] **Défaut 9** : un trajet en cours reste dans « Mes trajets à venir », avec son badge « En cours » (filtre sur
+  la fin du trajet, et non plus sur le départ). Attention : `status=upcoming` sert aussi la page Trajets et, avant
+  l'étape 1, le calendrier. Changer son sens ou ajouter une valeur, mais le dire et le tester.
+- [ ] Fin d'étape (§0).
+
+### Étape 3 — L'étape Recherche de la réservation (demandes 5 et 6 ; défauts 1, 2, 3, 4, 11)
+
+- [ ] Poser Q3 et Q4.
+- [ ] **Heure estimée** (demande 5) : la durée se lit une fois par paire départ-destination (piège 4).
+  « Arrivée estimée : 11 h 45 » s'affiche sous l'heure de départ, « Retour estimé : 19 h 10 » sous l'heure de
+  retour, et se recalcule à chaque changement d'heure. Le contrôle « retour après l'arrivée » s'affiche avant le
+  clic. Calcul dans une fonction pure, testée. Récapitulatif selon Q3.
+- [ ] **Défaut 3** : si la durée n'a pas pu être calculée, l'écran le dit. Jamais d'heure d'arrivée inventée en
+  silence. Proposer au compte rendu : bloquer la recherche, ou continuer avec un avertissement.
+- [ ] **Prochain départ disponible** (demande 6) selon Q4 : une fonction serveur, avec une route ou un paramètre
+  (piège 3), testée (`where-matcher`). L'affichage montre le trajet, avec un lien vers lui, ou rien s'il n'y en a pas.
+- [ ] **Défaut 2** : l'assistant envoie `destinationCampusId`. `getSuggestedTrips` écarte les trajets déjà partis,
+  ceux que l'appelant conduit et ceux où il est déjà inscrit. Tests.
+- [ ] **Défaut 1** : une adresse « Autre » part en `ROUND_TRIP_OTHER`, avec ses coordonnées. Le corps de la requête
+  se construit dans une fonction pure, testée. Vérifier l'affichage de ces trajets dans le calendrier, le détail,
+  les cartes et la modale admin. Avant la livraison, relire la base (`SELECT`) : s'il y a des trajets à corriger,
+  c'est une écriture, donc sur accord.
+- [ ] **Défaut 4** : la recherche de véhicules lit la route par `fetchJson` et affiche le message du serveur.
+- [ ] **Défaut 11** : la date minimale se calcule à la date locale (piège 5).
+- [ ] Fin d'étape (§0).
+
+### Étape 4 — Réserver depuis le calendrier (demande 7 ; défaut 5)
+
+- [ ] Poser Q5.
+- [ ] **Préremplissage de l'assistant par l'adresse** : `vehicleId`, `originCampusId`, date, heure. Lecture
+  validée dans une fonction pure, testée (piège 6).
+- [ ] **Défaut 5** : le véhicule demandé est mis en avant dans les résultats s'il est libre ; sinon l'écran le dit,
+  avec la raison si elle est connue. La recherche n'est jamais sautée.
+- [ ] **Campus de départ** : celui où sera le véhicule à la date choisie, lu côté serveur (`getVehiclePosition`
+  à cette heure). Une route ou un paramètre (piège 3), testé.
+- [ ] **Créneaux cliquables** selon Q5 : seulement les créneaux futurs, hors trajet et hors indisponibilité.
+  Fonction pure, testée (ce n'est qu'une indication : le serveur décide).
+- [ ] Fin d'étape (§0).
+
+### Étape 5 — Page Trajets (demande 8 ; défauts 7, 8, 10, 12d)
+
+- [ ] Poser Q6.
+- [ ] Si Q6 = (a) : migration additive (type `Transmission`, colonne facultative sur `vehicles`), rédigée à la main,
+  appliquée sur accord avant le code (piège 8). Champ dans le formulaire admin des véhicules ; le propriétaire
+  saisit la valeur de chaque voiture. Affichage sur les cartes et dans les résultats de la recherche. Filtre sur la
+  page Trajets et dans la recherche. Tests (schémas zod, filtres).
+- [ ] **Filtre par véhicule** sur la page Trajets (`vehicleId`, déjà accepté par la route).
+- [ ] **Défaut 7** : pagination, ou « Afficher plus », avec le nombre total.
+- [ ] **Défaut 8** : `GET /api/trips` inclut `returnCampus`.
+- [ ] **Défaut 10** : les filtres par date des deux routes calculent le jour en `Europe/Paris`. Fonction pure,
+  testée en hiver et en été (piège 5).
+- [ ] **Défaut 12d** : un trajet en cours porte « En cours », pas « Passé ».
+- [ ] Fin d'étape (§0).
+
+### Étape 6 — Export des trajets et du journal d'audit (demande 9)
+
+- [ ] Poser Q7 et Q8.
+- [ ] Deux routes admin (trajets, journal), avec les filtres de l'écran et une période bornée (piège 7). Fichier en
+  pièce jointe, nommé avec la date. Inscrites dans la politique d'accès (piège 3).
+- [ ] Écriture des cellules dans une fonction pure, testée : formules neutralisées, guillemets, `;`, retours à la
+  ligne, accents (BOM si CSV), dates à l'heure de Paris.
+- [ ] Si Q8 = (a) : migration additive (valeur d'`AuditAction`), puis une ligne d'audit par export (qui, quoi,
+  quelle période ; jamais les données).
+- [ ] Boutons « Exporter » sur `/admin/trips` et `/admin/audit`.
+- [ ] Fin d'étape (§0) ; mémo : où vont les données exportées.
+
+---
+
+## 7. Hors périmètre
+
+- Le portail et son administration (G25) : un texte de l'Espace Admission lui-même se signale au propriétaire.
+- Les noms techniques en « portail » (G27) et le renommage du projet Neon (D57).
+- Les valeurs des variables d'environnement, qui reviennent au propriétaire.
+- Tout envoi de mail (D6).
+
+---
+
+## 8. Journal de progression
+
+| Date | Étape | Fait | Reste / surprises |
+|---|---|---|---|
+| 2026-12-03 | 0 | **Analyse.** Lus : `CLAUDE.md`, l'index, le plan du P-05, l'architecture, le mémo §4 et §5, et le code de chaque demande (§3.2). Classement en trois niveaux proposé puis **validé par le propriétaire** (D77). **Demande 10 déjà faite** : `/login` et `/api/auth/providers` relus en production, conformes. **Défauts** : 15 relevés, vérifiés dans le code (§4), placés par étape (D78). Les défauts 2 et 5 étaient déjà au mémo §5. Base de production relue (`SELECT`) : aucun trajet « Autre », donc rien à corriger pour le défaut 1. Plan écrit, index et `CLAUDE.md` à jour. Aucun code. | **Surprises** : (1) le MCP Vercel a perdu l'accès à l'équipe (403), et le propriétaire doit le réautoriser avant une livraison ; (2) le défaut 1 (type faux pour une adresse « Autre ») n'était noté nulle part. **Rien n'est commité.** Suite : validation, puis l'étape 1 par un agent neuf. |
+| 2026-12-03 | 0 | **Étape 0 validée par le propriétaire** (questions à cocher : « Validée, commiter » ; étape 1 dans la même session). Commit à part du plan et des documents de l'étape 0, sans push. | **Prochaine étape : 1**, dans cette session. |

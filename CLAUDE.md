@@ -74,9 +74,13 @@ Chantier « mise en production » ([plan](docs/features/mise-en-production.md)),
   guidé P-05 du portail) : le portail s'affiche désormais « Espace Admission ». Depuis la bascule du 2026-11-10, il
   est à `https://espace-admission.vercel.app` (émetteur `…/api/auth`, G26 à G32). Bascule constatée : production
   redéployée, `.env.local` changé, essai conforme. **Étape 0 faite et validée** (2026-11-10), D74 à D76.
-  **Étape 1 faite et validée, livraison en cours** (2026-11-10) : les textes visibles disent
+  **Étape 1 faite, validée et livrée** (2026-11-10 ; vérifiée en ligne le 2026-12-03) : les textes visibles disent
   « l'Espace Admission » (G31) ; le fournisseur s'appelle « Espace Admission » (D75) et garde son `id` `portail` ;
-  les documents portent la nouvelle adresse. Les noms techniques gardent « portail » (G27).
+  les documents portent la nouvelle adresse. Les noms techniques gardent « portail » (G27). **Chantier terminé.**
+- **Chantier « améliorations et défauts »** (2026-12-03, [plan](docs/features/ameliorations-et-defauts.md)) : dix
+  demandes du propriétaire classées en trois niveaux (D77) ; 15 défauts relevés, chacun corrigé à l'étape qui
+  touche le même écran (D78) ; six étapes, questions Q1 à Q8 posées au début de leur étape. **Étape 0 faite et
+  validée** (2026-12-03, plan sans code, commitée) ; **étape 1 en cours**.
 
 L'étape en cours se lit dans le journal du plan du chantier en cours.
 
