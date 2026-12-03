@@ -1,6 +1,7 @@
 # Chantier — Améliorations demandées et défauts relevés
 
-> **Statut au 2026-12-03 :** **étape 0 faite et validée** (plan écrit, sans code). **Étape 1 en cours.**
+> **Statut au 2026-12-03 :** **étapes 0 et 1 faites et validées**, commitées et poussées sur `dev-claude` (pas en
+> ligne : `main` n'a pas avancé). Prochaine étape : 2 (encart bleu de l'accueil), avec Q1 et Q2.
 > Source : demande du propriétaire du 2026-12-03 (dix demandes), classées en trois niveaux par l'agent et
 > validées (D77). Les défauts relevés pendant l'analyse du code s'y ajoutent (§4, D78). Branche de travail :
 > `dev-claude`. Décisions à partir de D77 ; les précédentes sont dans les autres plans de `docs/features/`.
@@ -207,22 +208,32 @@ Tous vérifiés dans le code ; les défauts 2 et 5 figuraient déjà au mémo §
 
 Aucune question à poser : tout est décidé.
 
-- [ ] **KPI** (demande 1) : « Actuellement disponibles », « Actuellement en trajet », « Actuellement
+- [x] **KPI** (demande 1) : « Actuellement disponibles », « Actuellement en trajet », « Actuellement
   indisponibles » ; « Flotte totale » ne change pas, car ce n'est pas un état. Libellés à montrer au compte rendu.
-- [ ] **Défaut 12b** : retirer `fully_booked`, jamais calculé (types, badge, KPI), ou dire au compte rendu pourquoi
-  il reste.
-- [ ] **Calendrier cliquable** (demande 2) : chaque trajet, en vue Semaine comme en vue Mois, est un lien vers
+  *Fait ; « Flotte Totale » s'écrit désormais « Flotte totale ». Compte dans `computeFleetStats` (fonction pure,
+  `tests/fleet-stats.test.ts`).*
+- [x] **Défaut 12b** : retirer `fully_booked`, jamais calculé (types, badge, KPI), ou dire au compte rendu pourquoi
+  il reste. *Retiré des deux types (`vehicle-service.ts`, `use-vehicles.ts`), du badge « Complet » et des KPI.*
+- [x] **Calendrier cliquable** (demande 2) : chaque trajet, en vue Semaine comme en vue Mois, est un lien vers
   `/trips/[id]`, utilisable au clavier. « +n autres » en vue Mois : mener au jour, ou à la vue Semaine de ce jour.
-- [ ] **Défaut 6** : le calendrier charge les trajets **de la période affichée**, trajet en cours et trajets passés
+  *`Link` (`prefetch={false}` : un mois peut porter des dizaines de liens), contour au focus, `aria-label` (trajet,
+  horaires, conducteur) ; « +n autres » ouvre la vue Semaine de ce jour. Feuille `components/vehicles/vehicles.css`.*
+- [x] **Défaut 6** : le calendrier charge les trajets **de la période affichée**, trajet en cours et trajets passés
   compris, sans limite de 20. Par exemple, `from` et `to` validés sur `GET /api/trips`, ou une route dédiée
-  (piège 3). Tests du filtre (avec `where-matcher`).
-- [ ] **Défaut 12a** : un trajet coupé par la grille de 6 h à 23 h le signale (heure réelle affichée, flèche).
-- [ ] **Admin Trajets** (demande 3) : les passagers se voient dans la ligne, en liste dépliable ou en bulle (nom,
+  (piège 3). Tests du filtre (avec `where-matcher`). *`from` et `to` sur `GET /api/trips` (aucune route nouvelle,
+  la garde ne change pas) : chevauchement de `[from, to)`, combiné par `AND` ; 400 si la période est invalide. La
+  page tient la vue et la date, charge 100 trajets par période au plus et dit s'il y en a davantage.*
+- [x] **Défaut 12a** : un trajet coupé par la grille de 6 h à 23 h le signale (heure réelle affichée, flèche).
+  *« ▲ depuis 05:30 », « ▼ jusqu'à mer. 01:00 », coin droit du côté coupé ; un trajet tout entier avant 6 h ou après
+  23 h, auparavant invisible (hauteur négative), s'affiche au bord avec ses deux heures. `layoutWeekTripBlock`.*
+- [x] **Admin Trajets** (demande 3) : les passagers se voient dans la ligne, en liste dépliable ou en bulle (nom,
   adresse, « Inscrit » ou « Ajouté par le conducteur »). Filtre par véhicule : liste des véhicules (plaque et nom),
   sur `vehicleId`, que la route accepte déjà. La pagination revient à la page 1 quand le filtre change.
-- [ ] **Défaut 12c** : le libellé du filtre de statut dit ce qu'il filtre (« Non annulés »), ou bien le filtre
-  distingue à venir, en cours et terminés.
-- [ ] Fin d'étape (§0).
+  *Liste dépliable sous la ligne (bouton au nombre de passagers, `aria-expanded`), avec les places occupées.*
+- [x] **Défaut 12c** : le libellé du filtre de statut dit ce qu'il filtre (« Non annulés »), ou bien le filtre
+  distingue à venir, en cours et terminés. *« Non annulés » ; le filtre serveur ne change pas.*
+- [x] Fin d'étape (§0). *501 tests verts (30 fichiers), `tsc` 0, lint 0, build puis `tsc` 0 ; essai réel ;
+  architecture, mémo §5, `CLAUDE.md`, journal.*
 
 ### Étape 2 — L'encart bleu de l'accueil (demande 4 ; défaut 9)
 
@@ -317,4 +328,7 @@ Aucune question à poser : tout est décidé.
 | Date | Étape | Fait | Reste / surprises |
 |---|---|---|---|
 | 2026-12-03 | 0 | **Analyse.** Lus : `CLAUDE.md`, l'index, le plan du P-05, l'architecture, le mémo §4 et §5, et le code de chaque demande (§3.2). Classement en trois niveaux proposé puis **validé par le propriétaire** (D77). **Demande 10 déjà faite** : `/login` et `/api/auth/providers` relus en production, conformes. **Défauts** : 15 relevés, vérifiés dans le code (§4), placés par étape (D78). Les défauts 2 et 5 étaient déjà au mémo §5. Base de production relue (`SELECT`) : aucun trajet « Autre », donc rien à corriger pour le défaut 1. Plan écrit, index et `CLAUDE.md` à jour. Aucun code. | **Surprises** : (1) le MCP Vercel a perdu l'accès à l'équipe (403), et le propriétaire doit le réautoriser avant une livraison ; (2) le défaut 1 (type faux pour une adresse « Autre ») n'était noté nulle part. **Rien n'est commité.** Suite : validation, puis l'étape 1 par un agent neuf. |
-| 2026-12-03 | 0 | **Étape 0 validée par le propriétaire** (questions à cocher : « Validée, commiter » ; étape 1 dans la même session). Commit à part du plan et des documents de l'étape 0, sans push. | **Prochaine étape : 1**, dans cette session. |
+| 2026-12-03 | 0 | **Étape 0 validée par le propriétaire** (questions à cocher : « Validée, commiter » ; étape 1 dans la même session). Commit à part du plan et des documents de l'étape 0 (`f87d4f1`), sans push. | **Prochaine étape : 1**, dans cette session. |
+| 2026-12-03 | 1 | **Étape 1.** Lus : plan, pièges du plan de mise en production, architecture §2.4 à §4.1, guide Next de `Link` (règle 11). **Tests d'abord**, vus en échec puis verts : `trips-list.test.ts` (période `from`/`to`, `where-matcher`), `vehicle-calendar.test.ts`, `fleet-stats.test.ts`, `admin-trips-list.test.ts`. **Code** : `trip-period.ts`, `calendar.ts`, `fleet-stats.ts` (fonctions pures) ; `GET /api/trips` (`from`, `to`) ; `VehicleCalendar` (vue et date tenues par la page, liens, place dans la grille) et sa page ; `vehicles.css` ; `FleetOverview` ; `fully_booked` retiré ; `/admin/trips` (filtre par véhicule, passagers dépliables, « Non annulés »). **Vérifications** : 501 tests verts (30 fichiers ; calendrier vert aussi en UTC et à New York), `tsc` 0, lint 0, build avec une base factice puis `tsc` 0. **Essai réel** (Chrome, `localhost:3002`, session ouverte par le propriétaire, base `dev` en lecture) : tuiles « Actuellement… » ; calendrier de AB-123-CD : semaine courante « Aucun trajet sur cette période », semaine du 2 novembre avec le trajet **passé** 19:04 → 20:18 à sa place (invisible avant) ; Entrée sur le lien au clavier, puis clic dans la vue Mois : page du trajet ; route : période invalide → 400 ; admin : filtre EF-456-GH (1 ligne), puis « Non annulés » (aucun trajet), « Réinitialiser » remet les deux filtres ; console sans erreur. | **Non vu à l'écran** : les passagers dépliables (aucun passager sur `dev`, et l'annuaire y est fermé), un trajet coupé par la grille (aucun avant 6 h ni après 23 h), « +n autres » et la ligne « plus de 100 trajets » ; tous couverts par les tests ou relus dans le code. Les passagers se verront en production, après la livraison. **Écarts** : « Flotte Totale » devient « Flotte totale » ; la destination du calendrier lit le campus, sinon l'adresse « Autre », quel que soit le type (un trajet du défaut 1 n'y est plus vide ; la cause reste à l'étape 3). **Rien n'est commité.** |
+| 2026-12-03 | 1 | **Données fictives sur la branche Neon `dev`**, à la demande du propriétaire (« mets-moi des données fictives pour que je puisse voir les changements ») : une transaction, **17 trajets** (`demo-t01` à `demo-t17`) et **21 passagers** (`demo-p01` à `demo-p21`), commentaire « Données fictives (essai) », personnes inventées en `@exemple.invalid` (`demo-camille`, `demo-hugo`, `demo-ines`, `demo-lucas`, `demo-sarah`) et le propriétaire. Aucun audit écrit (insertion directe), `main` jamais touchée. Ce qu'elles montrent : un trajet en cours le 3 décembre (« Actuellement en trajet » : 1), un trajet complet (4 sur 4), des passagers inscrits et ajoutés par le conducteur, un trajet annulé avec passager, une destination « Rouen » (`ROUND_TRIP_OTHER`) ; pour AB-123-CD, la semaine du 7 décembre avec les cinq cas de la grille (départ à 05:15, fin à 23:40, trajet de 02:30 à 05:15, passage de minuit, trajet du samedi au lundi) et quatre trajets le 17 décembre (« +1 autre »). Pas de chevauchement de véhicule ni de personne, buffer compris. **Vérifié dans Chrome** (serveur lancé par le propriétaire) : les cinq cas de la grille rendus comme les tests le prévoient ; « +1 autre » ouvre la semaine du 14 ; passagers dépliés (« 4 sur 4 places », « Inscrit », « Ajouté par le conducteur »). **Retouche** : le bouton des passagers ne montre plus que le nombre et la flèche (« Voir les 4 passagers » pour les lecteurs d'écran), pour ne pas élargir le tableau ; il défilait déjà à l'horizontale à 1280 px. 501 tests, `tsc` 0, lint 0. | Pour les retirer, sur accord : `DELETE FROM passengers WHERE id LIKE 'demo-%'` puis `DELETE FROM trips WHERE id LIKE 'demo-%'` sur la branche `dev`. Le trajet en cours du 3 décembre se termine à 20:15. |
+| 2026-12-03 | 1 | **Étape 1 validée par le propriétaire** (« je valide, commit et push »). Deux commits sur `dev-claude` (le code avec ses tests, puis les documents), puis `git push -u origin dev-claude` ; la CI rejoue tests, lint et build. | **Livraison non faite** : `main` n'avance que sur demande (mémo §4.1), après la réautorisation du MCP Vercel (403, §3). Prochaine étape : 2, avec Q1 et Q2. |
