@@ -1,6 +1,14 @@
 import React, { useState, useRef, useEffect } from "react";
 import useSWR from "swr";
 import { Input } from "@/components/ui/Input";
+import {
+  USER_SEARCH_DEBOUNCE_MS,
+  initialUserSearchField,
+  selectedUserSearchField,
+  typedUserSearchField,
+  userSearchListCanOpen,
+  userSearchUrl,
+} from "@/lib/utils/user-search";
 
 /** Une personne de l'annuaire du portail, telle que la rend /api/users/search (D26). */
 export interface UserSuggestion {
@@ -38,21 +46,22 @@ export function UserSearchAutocomplete({
   excludeSubs,
   clearOnSelect,
 }: UserSearchAutocompleteProps) {
-  const [query, setQuery] = useState(defaultValue || "");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
+  // Le texte du champ, et le texte tapé : seul ce dernier se cherche (défaut 19, D99, D100)
+  const [field, setField] = useState(() => initialUserSearchField(defaultValue));
+  const [debouncedTyped, setDebouncedTyped] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handler = setTimeout(() => {
-      setDebouncedQuery(query);
-    }, 300);
+      setDebouncedTyped(field.typed);
+    }, USER_SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(handler);
-  }, [query]);
+  }, [field.typed]);
 
   // Ni nouvel essai ni relecture au retour sur l'onglet : chaque requête interroge l'annuaire du portail
   const { data, error: searchError, isLoading } = useSWR<UserSuggestion[], Error>(
-    debouncedQuery.length >= 2 ? `/api/users/search?q=${encodeURIComponent(debouncedQuery)}` : null,
+    userSearchUrl(debouncedTyped),
     fetchSuggestions,
     { shouldRetryOnError: false, revalidateOnFocus: false }
   );
@@ -70,7 +79,7 @@ export function UserSearchAutocomplete({
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
-    setQuery(val);
+    setField(typedUserSearchField(val));
     setIsOpen(true);
     if (!val) {
       onSelect(null);
@@ -78,7 +87,7 @@ export function UserSearchAutocomplete({
   };
 
   const handleSelect = (user: UserSuggestion) => {
-    setQuery(clearOnSelect ? "" : `${user.name} (${user.email})`);
+    setField(selectedUserSearchField(user, clearOnSelect));
     setIsOpen(false);
     onSelect(user);
   };
@@ -88,13 +97,13 @@ export function UserSearchAutocomplete({
       <Input
         label={label}
         placeholder={placeholder}
-        value={query}
+        value={field.text}
         onChange={handleChange}
         onFocus={() => setIsOpen(true)}
         error={error}
         autoComplete="off"
       />
-      {isOpen && (query.length >= 2) && (
+      {isOpen && userSearchListCanOpen(field) && (
         <ul className="autocomplete-dropdown" style={{
           position: "absolute", top: "100%", left: 0, right: 0, zIndex: 9999,
           backgroundColor: "var(--color-surface, #ffffff)", border: "1px solid var(--color-border)",
