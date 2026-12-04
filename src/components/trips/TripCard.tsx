@@ -1,18 +1,26 @@
+// src/components/trips/TripCard.tsx — Carte d'un trajet de la page Trajets. Badge de temps et lignes écrits par
+// `trip-card.ts` (étape 5 du chantier « améliorations et défauts » : « En cours » pendant le trajet, défaut 12d ;
+// lieu d'arrivée du retour, défaut 8 ; heures avec leur jour quand il change, D81).
 import React from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Users, ChevronRight, Car, ArrowRight, ArrowLeftRight } from 'lucide-react';
-import { format } from 'date-fns';
-import { fr } from 'date-fns/locale';
 import { DashboardTrip } from '@/hooks/use-trips';
+import { describeTripCard, tripTimeBadge, type TripTimeBadge } from '@/lib/utils/trip-card';
+
+/** Couleurs du badge de temps : vert à venir, bleu en cours, rouge passé. */
+const TIME_BADGE_COLORS: Record<TripTimeBadge, string> = {
+  'À venir': '#166534',
+  'En cours': '#1d4ed8',
+  'Passé': '#991b1b',
+};
 
 export function TripCard({ trip }: { trip: DashboardTrip }) {
-  const departureDate = new Date(trip.departureTime);
-  const arrivalDate = new Date(trip.estimatedArrivalTime);
   const seatsAvailable = trip.seatsAvailable;
-
-  const destinationName = trip.destinationCampus?.name || trip.destinationOtherLabel || "Destination inconnue";
+  const { day, legs } = describeTripCard(trip);
+  const [outbound, inbound] = legs;
+  const timeBadge = tripTimeBadge(trip, new Date());
 
   return (
     <Card className="hover-lift" style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '24px' }}>
@@ -31,16 +39,14 @@ export function TripCard({ trip }: { trip: DashboardTrip }) {
               </Badge>
             )}
             
-            {trip.status !== 'CANCELLED' && (
-              new Date() > departureDate ? (
-                <Badge style={{ backgroundColor: '#991b1b', color: 'white', borderColor: '#991b1b' }}>Passé</Badge>
-              ) : (
-                <Badge style={{ backgroundColor: '#166534', color: 'white', borderColor: '#166534' }}>À venir</Badge>
-              )
+            {timeBadge && (
+              <Badge style={{ backgroundColor: TIME_BADGE_COLORS[timeBadge], color: 'white', borderColor: TIME_BADGE_COLORS[timeBadge] }}>
+                {timeBadge}
+              </Badge>
             )}
           </div>
           <h3 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--color-primary)' }}>
-            {format(departureDate, 'EEEE d MMMM', { locale: fr })}
+            {day}
           </h3>
         </div>
         <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -61,18 +67,18 @@ export function TripCard({ trip }: { trip: DashboardTrip }) {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', paddingBottom: '2px' }}>
             <div>
-              <span style={{ fontWeight: 600, marginRight: '8px' }}>{format(departureDate, 'HH:mm')}</span>
-              <span style={{ color: 'var(--color-text-secondary)' }}>{trip.originCampus.name}</span>
+              <span style={{ fontWeight: 600, marginRight: '8px' }}>{outbound.from.time}</span>
+              <span style={{ color: 'var(--color-text-secondary)' }}>{outbound.from.place}</span>
             </div>
             <div>
-              <span style={{ fontWeight: 600, marginRight: '8px' }}>{format(arrivalDate, 'HH:mm')}</span>
-              <span style={{ color: 'var(--color-text-secondary)' }}>{destinationName}</span>
+              <span style={{ fontWeight: 600, marginRight: '8px' }}>{outbound.to.time}</span>
+              <span style={{ color: 'var(--color-text-secondary)' }}>{outbound.to.place}</span>
             </div>
           </div>
         </div>
 
         {/* Trajet Retour (si applicable) */}
-        {trip.type !== 'ONE_WAY' && trip.returnDepartureTime && trip.estimatedReturnArrivalTime && (
+        {inbound && (
           <div style={{ display: 'flex', gap: '12px', marginTop: '4px' }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
               <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: 'var(--color-text-secondary)', border: '2px solid white', zIndex: 1 }} />
@@ -81,15 +87,12 @@ export function TripCard({ trip }: { trip: DashboardTrip }) {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', paddingBottom: '2px' }}>
               <div>
-                <span style={{ fontWeight: 600, marginRight: '8px' }}>{format(new Date(trip.returnDepartureTime), 'HH:mm')}</span>
-                {format(new Date(trip.returnDepartureTime), 'd MMM', { locale: fr }) !== format(departureDate, 'd MMM', { locale: fr }) && (
-                  <span style={{ fontWeight: 600, fontSize: '0.8rem', color: 'var(--color-primary)', marginRight: '8px' }}>({format(new Date(trip.returnDepartureTime), 'd MMM', { locale: fr })})</span>
-                )}
-                <span style={{ color: 'var(--color-text-secondary)' }}>{destinationName}</span>
+                <span style={{ fontWeight: 600, marginRight: '8px' }}>{inbound.from.time}</span>
+                <span style={{ color: 'var(--color-text-secondary)' }}>{inbound.from.place}</span>
               </div>
               <div>
-                <span style={{ fontWeight: 600, marginRight: '8px' }}>{format(new Date(trip.estimatedReturnArrivalTime), 'HH:mm')}</span>
-                <span style={{ color: 'var(--color-text-secondary)' }}>{trip.returnCampus?.name}</span>
+                <span style={{ fontWeight: 600, marginRight: '8px' }}>{inbound.to.time}</span>
+                <span style={{ color: 'var(--color-text-secondary)' }}>{inbound.to.place}</span>
               </div>
             </div>
           </div>

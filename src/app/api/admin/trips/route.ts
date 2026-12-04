@@ -5,6 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { requireAdminSession } from "@/lib/api-helpers";
 import { prisma } from "@/lib/prisma";
 import { getTripDisplayStatus } from "@/lib/utils/dates";
+import { parseDepartureDay } from "@/lib/utils/trip-period";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAdminSession();
@@ -20,7 +21,16 @@ export async function GET(request: NextRequest) {
   const vehicleId = searchParams.get("vehicleId");
   const dateStr = searchParams.get("date");
 
-  const where: Prisma.TripWhereInput = {};
+  // Jour du départ, à l'heure de Paris (défaut 10)
+  const day = parseDepartureDay(dateStr);
+  if (day === "invalid") {
+    return NextResponse.json(
+      { error: "VALIDATION_ERROR", message: "Date invalide : « date » s'écrit AAAA-MM-JJ, et le jour doit exister." },
+      { status: 400 }
+    );
+  }
+
+  const where: Prisma.TripWhereInput = day ? { ...day } : {};
 
   if (status) {
     if (status === "CANCELLED") {
@@ -32,17 +42,6 @@ export async function GET(request: NextRequest) {
 
   if (vehicleId) {
     where.vehicleId = vehicleId;
-  }
-
-  if (dateStr) {
-    const date = new Date(dateStr);
-    if (!isNaN(date.getTime())) {
-      const dayStart = new Date(date);
-      dayStart.setHours(0, 0, 0, 0);
-      const dayEnd = new Date(date);
-      dayEnd.setHours(23, 59, 59, 999);
-      where.departureTime = { gte: dayStart, lte: dayEnd };
-    }
   }
 
   try {

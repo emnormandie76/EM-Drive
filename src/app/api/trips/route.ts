@@ -9,7 +9,7 @@ import { createTrip } from "@/lib/services/trip-service";
 import { resolveChosenPerson } from "@/lib/portail-directory";
 import { prisma } from "@/lib/prisma";
 import { getTripDisplayStatus } from "@/lib/utils/dates";
-import { parseTripPeriod, tripNotEndedWhere, tripOverlapsPeriodWhere } from "@/lib/utils/trip-period";
+import { parseDepartureDay, parseTripPeriod, tripNotEndedWhere, tripOverlapsPeriodWhere } from "@/lib/utils/trip-period";
 import { createTripSchema, parseJsonBody } from "@/lib/validators/request-schemas";
 
 // ══════════════════════════════════════════════
@@ -44,6 +44,15 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  // Jour du départ, à l'heure de Paris (défaut 10)
+  const day = parseDepartureDay(dateStr);
+  if (day === "invalid") {
+    return NextResponse.json(
+      { error: "VALIDATION_ERROR", message: "Date invalide : « date » s'écrit AAAA-MM-JJ, et le jour doit exister." },
+      { status: 400 }
+    );
+  }
+
   const now = new Date();
 
   // Construire le filtre where
@@ -71,15 +80,9 @@ export async function GET(request: NextRequest) {
     where.departureTime = { lt: now };
   }
 
-  if (dateStr) {
-    const date = new Date(dateStr);
-    if (!isNaN(date.getTime())) {
-      const dayStart = new Date(date);
-      dayStart.setHours(0, 0, 0, 0);
-      const dayEnd = new Date(date);
-      dayEnd.setHours(23, 59, 59, 999);
-      where.departureTime = { gte: dayStart, lte: dayEnd };
-    }
+  // Combiné par AND : la date ne remplace plus le filtre de statut, qui porte lui aussi sur le départ
+  if (day) {
+    and.push(day);
   }
 
   if (period) {
@@ -97,6 +100,8 @@ export async function GET(request: NextRequest) {
           vehicle: true,
           originCampus: true,
           destinationCampus: true,
+          // Défaut 8 : la ligne du retour d'un aller-retour dit où il arrive
+          returnCampus: true,
           passengers: true,
         },
         orderBy: { departureTime: status === "past" ? "desc" : "asc" },

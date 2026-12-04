@@ -27,6 +27,7 @@ import { AdminEditTripModal } from "@/components/admin/AdminEditTripModal";
 import type { AdminTrip, AdminTripsResponse } from "@/hooks/use-trips";
 import type { VehicleWithPosition } from "@/hooks/use-vehicles";
 import { fetchJson } from "@/lib/utils/fetch-json";
+import { vehicleFilterOptions } from "@/lib/utils/trip-list";
 
 export default function AdminTripsPage() {
   const [page, setPage] = useState(1);
@@ -48,14 +49,9 @@ export default function AdminTripsPage() {
   const url = `/api/admin/trips?${searchParams.toString()}`;
   const { data, error, mutate } = useSWR<AdminTripsResponse>(url, fetchJson);
 
-  // Véhicules du filtre : plaque et nom, triés par plaque
+  // Véhicules du filtre : plaque et nom, triés par plaque (le même filtre que la page Trajets)
   const { data: vehicles } = useSWR<VehicleWithPosition[]>("/api/vehicles", fetchJson);
-  const vehicleOptions = [
-    { value: "", label: "Tous les véhicules" },
-    ...[...(vehicles ?? [])]
-      .sort((a, b) => a.licensePlate.localeCompare(b.licensePlate, "fr"))
-      .map((v) => ({ value: v.id, label: `${v.licensePlate} — ${v.name}` })),
-  ];
+  const vehicleOptions = vehicleFilterOptions(vehicles);
 
   const togglePassengers = (tripId: string) => {
     setExpandedTripIds((current) => {

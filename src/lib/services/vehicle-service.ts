@@ -4,6 +4,7 @@
 import { prisma } from "@/lib/prisma";
 import { addMinutes, getBufferMinutes } from "@/lib/utils/dates";
 import { VehicleNotAtCampusError, VehicleUnavailableError } from "@/lib/utils/errors";
+import { tripReturnPlace } from "@/lib/utils/trip-places";
 import { canJoinAsPassenger } from "@/lib/validators/permission-checker";
 import type { Vehicle, Campus, Passenger, Prisma, TripStatus, TripType, UnavailabilityReason } from "@/generated/prisma/client";
 
@@ -542,13 +543,8 @@ function summarizeNextTrip(trip: NextTripRow, vehicleSeats: number, callerSub: s
     type: trip.type,
     origin: trip.originCampus.name,
     destination: trip.destinationCampus?.name ?? trip.destinationOtherLabel ?? "Autre",
-    // Où le véhicule revient, comme `getVehiclePosition` le lit
-    returnTo:
-      trip.type === "ONE_WAY"
-        ? null
-        : trip.type === "ROUND_TRIP_OTHER"
-          ? (trip.returnCampus?.name ?? trip.originCampus.name)
-          : trip.originCampus.name,
+    // Où le véhicule revient, comme `getVehiclePosition` le lit ; même règle que la carte de la page Trajets (défaut 8)
+    returnTo: tripReturnPlace(trip),
     departureTime: trip.departureTime,
     estimatedArrivalTime: trip.estimatedArrivalTime,
     returnDepartureTime: trip.type === "ONE_WAY" ? null : trip.returnDepartureTime,

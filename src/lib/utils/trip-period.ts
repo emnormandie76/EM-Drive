@@ -1,8 +1,9 @@
 // src/lib/utils/trip-period.ts — Les trajets d'une période (calendrier d'un véhicule, défaut 6 du chantier
-// « améliorations et défauts ») et les trajets pas encore finis (accueil, défaut 9). Fonctions pures : la lecture
-// des paramètres et les filtres Prisma.
+// « améliorations et défauts »), les trajets pas encore finis (accueil, défaut 9) et ceux qui partent un jour donné,
+// à l'heure de Paris (défaut 10). Fonctions pures : la lecture des paramètres et les filtres Prisma.
 
 import type { Prisma } from "@/generated/prisma/client";
+import { parisDayRange } from "./paris-day";
 
 export interface TripPeriod {
   from: Date;
@@ -24,6 +25,23 @@ export function parseTripPeriod(fromStr: string | null, toStr: string | null): T
   if (isNaN(from.getTime()) || isNaN(to.getTime()) || from >= to) return "invalid";
 
   return { from, to };
+}
+
+/**
+ * Le filtre « date du trajet » (`date`, AAAA-MM-JJ) : les trajets qui partent ce jour-là, **à l'heure de Paris**
+ * (défaut 10). Le jour se calculait au fuseau du serveur, UTC sur Vercel : un départ entre 0 h et 1 h (2 h l'été)
+ * était rangé à la veille.
+ * - absent ou vide : `null`, pas de filtre ;
+ * - un jour qui existe : le filtre, départ dans `[0 h, minuit suivant)` ;
+ * - sinon : `"invalid"` (la route répond 400, au lieu d'ignorer le filtre en silence).
+ * À combiner par `AND` : il ne doit pas écraser le filtre de statut (« À venir », « Passés »), qui porte aussi sur
+ * le départ.
+ */
+export function parseDepartureDay(dateStr: string | null): Prisma.TripWhereInput | null | "invalid" {
+  if (!dateStr) return null;
+  const day = parisDayRange(dateStr);
+  if (!day) return "invalid";
+  return { departureTime: { gte: day.start, lt: day.end } };
 }
 
 /**
