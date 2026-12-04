@@ -27,6 +27,9 @@ export const ACCESS_POLICY: Record<string, Record<string, Guard>> = {
   "admin/settings": { GET: "admin", PATCH: "admin" },
   "admin/trips": { GET: "admin" },
   "admin/audit": { GET: "admin" },
+  // Étape 6 du chantier « améliorations et défauts » : export CSV des trajets et du journal (demande 9, D95 à D98)
+  "admin/trips/export": { GET: "admin" },
+  "admin/audit/export": { GET: "admin" },
   "admin/vehicles": { POST: "admin" },
   "admin/vehicles/[id]": { PATCH: "admin" },
   // Étape 2 du chantier « indisponibilités et corrections » (D58, D68)

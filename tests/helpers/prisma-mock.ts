@@ -45,6 +45,9 @@ export function createPrismaMock() {
     auditLog: {
       create: vi.fn(),
       deleteMany: vi.fn(),
+      // Export du journal (étape 6 du chantier « améliorations et défauts »)
+      findMany: vi.fn(),
+      count: vi.fn(),
     },
     person: {
       findUnique: vi.fn(),

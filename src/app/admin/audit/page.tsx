@@ -8,6 +8,8 @@ import { Select } from "@/components/ui/Select";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/PageState";
+import { ExportButton } from "@/components/admin/ExportButton";
+import { auditExportUrl } from "@/lib/utils/export-download";
 import { fetchJson } from "@/lib/utils/fetch-json";
 
 /** Ligne du journal rendue par GET /api/admin/audit. */
@@ -133,6 +135,12 @@ export default function AdminAuditPage() {
               style={{ width: "100%" }}
             />
           </div>
+          {/* Demande 9 : ce que le filtre montre, en CSV, sur les 12 derniers mois (D98) */}
+          <ExportButton
+            href={auditExportUrl(entityType)}
+            fallbackName="em-drive-journal.csv"
+            style={{ marginBottom: "1rem" }}
+          />
         </CardBody>
       </Card>
 

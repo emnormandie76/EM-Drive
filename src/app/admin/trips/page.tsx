@@ -24,8 +24,10 @@ import { Card, CardBody } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/PageState";
 import { AdminEditTripModal } from "@/components/admin/AdminEditTripModal";
+import { ExportButton } from "@/components/admin/ExportButton";
 import type { AdminTrip, AdminTripsResponse } from "@/hooks/use-trips";
 import type { VehicleWithPosition } from "@/hooks/use-vehicles";
+import { adminTripsExportUrl } from "@/lib/utils/export-download";
 import { fetchJson } from "@/lib/utils/fetch-json";
 import { vehicleFilterOptions } from "@/lib/utils/trip-list";
 
@@ -164,6 +166,12 @@ export default function AdminTripsPage() {
           >
             Réinitialiser
           </Button>
+          {/* Demande 9 : ce que les filtres montrent, en CSV (sans date : les 12 derniers mois, D98) */}
+          <ExportButton
+            href={adminTripsExportUrl({ status: statusFilter, vehicleId: vehicleFilter, date: dateFilter })}
+            fallbackName="em-drive-trajets.csv"
+            style={{ marginBottom: "1rem" }}
+          />
         </CardBody>
       </Card>
 

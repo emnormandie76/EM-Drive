@@ -27,6 +27,11 @@ export interface TripEstimateInput {
   returnDate: string;
   returnTime: string;
   duration: RouteDuration;
+  /**
+   * La durée du retour, si elle n'est pas celle de l'aller : la modale admin garde les durées enregistrées d'un
+   * trajet, qui peuvent différer (D61). Absente, le retour prend la durée de l'aller.
+   */
+  returnDuration?: RouteDuration;
   /** Où l'aller arrive : « Paris », « Rouen » */
   destinationLabel: string;
   /** Où le retour ramène : le campus de départ */
@@ -77,8 +82,9 @@ function durationErrorOf(duration: RouteDuration): string | null {
 }
 
 /**
- * Les heures estimées d'un trajet saisi : arrivée = départ + durée, retour = départ du retour + la même durée, et le
- * contrôle « le retour part après l'arrivée », avant tout clic. Jamais d'heure sans durée connue.
+ * Les heures estimées d'un trajet saisi : arrivée = départ + durée, retour = départ du retour + la même durée (ou
+ * `returnDuration`, si elle est donnée), et le contrôle « le retour part après l'arrivée », avant tout clic. Jamais
+ * d'heure sans durée connue.
  */
 export function estimateTrip(input: TripEstimateInput): TripEstimate {
   const minutes = knownMinutes(input.duration);
@@ -96,7 +102,9 @@ export function estimateTrip(input: TripEstimateInput): TripEstimate {
     }
   }
 
-  const returnArrival = returnDeparture && minutes !== null && !returnError ? addMinutes(returnDeparture, minutes) : null;
+  const returnMinutes = input.returnDuration ? knownMinutes(input.returnDuration) : minutes;
+  const returnArrival =
+    returnDeparture && minutes !== null && returnMinutes !== null && !returnError ? addMinutes(returnDeparture, returnMinutes) : null;
 
   const durationText =
     input.duration.status === "loading"

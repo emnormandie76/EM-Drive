@@ -1,6 +1,11 @@
+// Modale admin d'un trajet. Défaut 13 du chantier « améliorations et défauts » (D90, D97, règle de D86) : elle ne lit
+// plus l'itinéraire à son ouverture ; les durées du trajet enregistré servent tant que le départ et la destination ne
+// changent pas (D61) ; sinon la durée se lit une fois par paire, et si elle manque, la modale dit la cause, propose
+// « Réessayer le calcul » et l'enregistrement ne part pas (règles dans `admin-trip-times.ts`, testées).
 import React, { useState, useEffect } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
+import { RefreshCw } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -10,10 +15,15 @@ import {
   UserSuggestion,
 } from "@/components/ui/UserSearchAutocomplete";
 import { DatePickerInput } from "@/components/ui/CustomCalendarPicker";
-import { getDirections } from "@/hooks/use-geo";
+import { useRouteDuration } from "@/hooks/use-geo";
 import type { AdminTrip } from "@/hooks/use-trips";
 import type { Campus, VehicleWithPosition } from "@/hooks/use-vehicles";
+import type { TripType } from "@/generated/prisma/enums";
+import { adminDurationSource, adminTripEstimate, type AdminDurationSource } from "@/lib/utils/admin-trip-times";
 import { fetchJson } from "@/lib/utils/fetch-json";
+import { toLocalFields, todayLocalDate } from "@/lib/utils/local-datetime";
+import { tripReturnPlace } from "@/lib/utils/trip-places";
+import "@/components/trips/trips.css";
 
 interface AdminEditTripModalProps {
   isOpen: boolean;
@@ -49,30 +59,28 @@ export function AdminEditTripModal({
 
   const [isLoading, setIsLoading] = useState(false);
 
-  // Form states
-  const [vehicleId, setVehicleId] = useState("");
-  const [type, setType] = useState("");
-  const [originCampusId, setOriginCampusId] = useState("");
-  const [destinationCampusId, setDestinationCampusId] = useState("");
-  const [destinationOtherLabel, setDestinationOtherLabel] = useState("");
-  const [destinationOtherLat, setDestinationOtherLat] = useState<number | null>(
-    null,
+  // Champs du formulaire, remplis dès le premier rendu (la modale se monte avec son trajet) : vide, le calcul de la
+  // durée dirait une cause fausse le temps d'un rendu. L'effet ci-dessous les remet si le trajet change.
+  const [vehicleId, setVehicleId] = useState(trip?.vehicleId ?? "");
+  const [type, setType] = useState<string>(trip?.type ?? "ONE_WAY");
+  const [originCampusId, setOriginCampusId] = useState(trip?.originCampusId ?? "");
+  const [destinationCampusId, setDestinationCampusId] = useState(trip?.destinationCampusId ?? "");
+  const [destinationOtherLabel, setDestinationOtherLabel] = useState(trip?.destinationOtherLabel ?? "");
+  const [status, setStatus] = useState<string>(trip?.status ?? "SCHEDULED");
+
+  const [departureDate, setDepartureDate] = useState(() => (trip ? toLocalFields(trip.departureTime).date : ""));
+  const [departureTime, setDepartureTime] = useState(() => (trip ? toLocalFields(trip.departureTime).time : ""));
+
+  const [returnDate, setReturnDate] = useState(() =>
+    trip?.returnDepartureTime ? toLocalFields(trip.returnDepartureTime).date : "",
   );
-  const [destinationOtherLng, setDestinationOtherLng] = useState<number | null>(
-    null,
+  const [returnTime, setReturnTime] = useState(() =>
+    trip?.returnDepartureTime ? toLocalFields(trip.returnDepartureTime).time : "",
   );
-  const [status, setStatus] = useState("SCHEDULED");
 
-  const [departureDate, setDepartureDate] = useState("");
-  const [departureTime, setDepartureTime] = useState("");
-  const [estimatedArrivalTime, setEstimatedArrivalTime] = useState("");
-
-  const [returnDate, setReturnDate] = useState("");
-  const [returnTime, setReturnTime] = useState("");
-  const [estimatedReturnArrivalTime, setEstimatedReturnArrivalTime] =
-    useState("");
-
-  const [driver, setDriver] = useState<UserSuggestion | null>(null);
+  const [driver, setDriver] = useState<UserSuggestion | null>(() =>
+    trip?.driverSub ? { sub: trip.driverSub, name: trip.driverDisplayName || "", email: trip.driverEmail || "" } : null,
+  );
 
   useEffect(() => {
     if (trip && isOpen) {
@@ -82,39 +90,15 @@ export function AdminEditTripModal({
       setDestinationCampusId(trip.destinationCampusId || "");
       setDestinationOtherLabel(trip.destinationOtherLabel || "");
 
-      const toLocalDate = (dateStr: string | null) => {
-        if (!dateStr) return "";
-        const d = new Date(dateStr);
-        const tzOffset = d.getTimezoneOffset() * 60000;
-        return new Date(d.getTime() - tzOffset).toISOString().slice(0, 10);
-      };
+      // Date (AAAA-MM-JJ) et heure (HH:MM) à l'heure du navigateur
+      const departure = toLocalFields(trip.departureTime);
+      setDepartureDate(departure.date);
+      setDepartureTime(departure.time);
 
-      const toLocalTime = (dateStr: string | null) => {
-        if (!dateStr) return "";
-        const d = new Date(dateStr);
-        const tzOffset = d.getTimezoneOffset() * 60000;
-        return new Date(d.getTime() - tzOffset).toISOString().slice(11, 16);
-      };
+      const returnFields = trip.returnDepartureTime ? toLocalFields(trip.returnDepartureTime) : null;
+      setReturnDate(returnFields?.date ?? "");
+      setReturnTime(returnFields?.time ?? "");
 
-      const toLocalDatetime = (dateStr: string | null) => {
-        if (!dateStr) return "";
-        const d = new Date(dateStr);
-        const tzOffset = d.getTimezoneOffset() * 60000;
-        return new Date(d.getTime() - tzOffset).toISOString().slice(0, 16);
-      };
-
-      setDepartureDate(toLocalDate(trip.departureTime));
-      setDepartureTime(toLocalTime(trip.departureTime));
-      setEstimatedArrivalTime(toLocalDatetime(trip.estimatedArrivalTime));
-
-      setReturnDate(toLocalDate(trip.returnDepartureTime));
-      setReturnTime(toLocalTime(trip.returnDepartureTime));
-      setEstimatedReturnArrivalTime(
-        toLocalDatetime(trip.estimatedReturnArrivalTime),
-      );
-
-      setDestinationOtherLat(trip.destinationOtherLat || null);
-      setDestinationOtherLng(trip.destinationOtherLng || null);
       setStatus(trip.status || "SCHEDULED");
 
       if (trip.driverSub) {
@@ -129,102 +113,68 @@ export function AdminEditTripModal({
     }
   }, [trip, isOpen]);
 
-  useEffect(() => {
-    if (
-      !originCampusId ||
-      !departureDate ||
-      !departureTime ||
-      campuses?.length === 0
-    )
-      return;
+  // ── Durée du trajet (défaut 13) : celles du trajet enregistré, ou l'itinéraire d'une nouvelle paire ──
+  const isRoundTrip = type !== "ONE_WAY";
+  const durationSource: AdminDurationSource = trip
+    ? adminDurationSource(trip, { originCampusId, destinationCampusId }, campuses)
+    : { kind: "waiting" };
+  const { duration: routeDuration, retry: retryRoute } = useRouteDuration(
+    durationSource.kind === "route" ? durationSource.origin : null,
+    durationSource.kind === "route" ? durationSource.destination : null,
+  );
 
-    const computeETA = async () => {
-      const originCampus = campuses?.find((c) => c.id === originCampusId);
-      if (!originCampus) return;
+  const originName = campuses?.find((c) => c.id === originCampusId)?.name ?? trip?.originCampus.name ?? "";
+  const destinationLabel = destinationCampusId
+    ? (campuses?.find((c) => c.id === destinationCampusId)?.name ?? "")
+    : destinationOtherLabel;
+  const returnLabel =
+    tripReturnPlace({ type: type as TripType, originCampus: { name: originName }, returnCampus: trip?.returnCampus }) ??
+    originName;
 
-      let destGeoInfo: [number, number] | null = null;
-      if (destinationCampusId) {
-        const destCampus = campuses?.find((c) => c.id === destinationCampusId);
-        if (destCampus)
-          destGeoInfo = [destCampus.longitude, destCampus.latitude];
-      } else if (destinationOtherLng && destinationOtherLat) {
-        destGeoInfo = [destinationOtherLng, destinationOtherLat];
-      } else if (trip && trip.destinationOtherLng && trip.destinationOtherLat) {
-        destGeoInfo = [trip.destinationOtherLng, trip.destinationOtherLat];
-      }
-
-      if (!destGeoInfo) return;
-
-      const depDateObj = new Date(`${departureDate}T${departureTime}`);
-
-      const routeStats = await getDirections(
-        [originCampus.longitude, originCampus.latitude],
-        destGeoInfo,
-      );
-
-      const durationMs = (routeStats?.durationMin || 60) * 60000;
-      const arrTime = new Date(depDateObj.getTime() + durationMs);
-
-      const tzOffset = arrTime.getTimezoneOffset() * 60000;
-      setEstimatedArrivalTime(
-        new Date(arrTime.getTime() - tzOffset).toISOString().slice(0, 16),
-      );
-
-      if (type !== "ONE_WAY" && returnDate && returnTime) {
-        const retDateObj = new Date(`${returnDate}T${returnTime}`);
-        const retArrTime = new Date(retDateObj.getTime() + durationMs);
-        const tzOffsetRet = retArrTime.getTimezoneOffset() * 60000;
-        setEstimatedReturnArrivalTime(
-          new Date(retArrTime.getTime() - tzOffsetRet)
-            .toISOString()
-            .slice(0, 16),
-        );
-      }
-    };
-
-    computeETA();
-  }, [
-    originCampusId,
-    destinationCampusId,
-    destinationOtherLat,
-    destinationOtherLng,
+  // Recalculé à chaque rendu, donc à chaque frappe, sans appel
+  const estimate = adminTripEstimate({
+    source: durationSource,
+    route: routeDuration,
     departureDate,
     departureTime,
+    isRoundTrip,
     returnDate,
     returnTime,
-    type,
-    campuses,
-    trip,
-  ]);
+    destinationLabel,
+    returnLabel,
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!trip) return;
 
-    if (type !== "ONE_WAY" && (!returnDate || !returnTime || !estimatedReturnArrivalTime)) {
-      toast.error("Veuillez spécifier les dates de retour.");
+    // Jamais d'heure d'arrivée inventée (défaut 13, D86) : sans durée connue, rien ne part
+    const { departure, arrival, returnDeparture, returnArrival } = estimate;
+    if (estimate.blocker || !departure || !arrival) {
+      toast.error(estimate.blocker ?? "Veuillez renseigner la date et l'heure de départ.");
+      return;
+    }
+    if (isRoundTrip && (!returnDeparture || !returnArrival)) {
+      toast.error("Veuillez renseigner la date et l'heure de retour.");
       return;
     }
 
     setIsLoading(true);
 
-    const depDateObj = new Date(`${departureDate}T${departureTime}`);
-    const isRoundTrip = type !== "ONE_WAY";
-
     const payload: TripUpdatePayload = {
       vehicleId,
       type,
       originCampusId,
-      departureTime: depDateObj.toISOString(),
-      estimatedArrivalTime: new Date(estimatedArrivalTime).toISOString(),
+      departureTime: departure.toISOString(),
+      estimatedArrivalTime: arrival.toISOString(),
       status,
       // Le sub et l'adresse seulement : un nouveau conducteur est relu dans l'annuaire, un conducteur inchangé
       // garde ses valeurs en base (D24)
       ...(driver && { driverSub: driver.sub, driverEmail: driver.email }),
       destinationCampusId: destinationCampusId || null,
       destinationOtherLabel: destinationCampusId ? null : destinationOtherLabel,
-      returnDepartureTime: isRoundTrip ? new Date(`${returnDate}T${returnTime}`).toISOString() : null,
-      estimatedReturnArrivalTime: isRoundTrip ? new Date(estimatedReturnArrivalTime).toISOString() : null,
+      returnDepartureTime: isRoundTrip && returnDeparture ? returnDeparture.toISOString() : null,
+      estimatedReturnArrivalTime: isRoundTrip && returnArrival ? returnArrival.toISOString() : null,
     };
 
     try {
@@ -446,7 +396,7 @@ export function AdminEditTripModal({
                 label="Date de départ"
                 value={departureDate}
                 onChange={setDepartureDate}
-                minDate={new Date().toISOString().split("T")[0]}
+                minDate={todayLocalDate()}
                 inline
               />
             </div>
@@ -461,23 +411,22 @@ export function AdminEditTripModal({
               />
             </div>
           </div>
-          {estimatedArrivalTime && (
-            <span
-              style={{
-                fontSize: "0.85rem",
-                color: "var(--color-text-secondary)",
-                fontStyle: "italic",
-                marginTop: "-0.5rem",
-              }}
-            >
-              Information calculée automatiquement : arrivée le{" "}
-              {new Date(estimatedArrivalTime).toLocaleDateString("fr-FR")} vers{" "}
-              {new Date(estimatedArrivalTime).toLocaleTimeString("fr-FR", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </span>
-          )}
+          {/* L'arrivée estimée, comme dans la réservation ; sans durée, la cause et rien d'inventé (défaut 13) */}
+          <div className="trip-estimate" aria-live="polite" style={{ marginBottom: 0 }}>
+            {estimate.arrivalText && <div className="trip-estimate-arrival">{estimate.arrivalText}</div>}
+            {estimate.durationText && <div>{estimate.durationText}</div>}
+            {estimate.durationError && (
+              <div className="trip-estimate-error" role="alert">
+                <span>{estimate.durationError}</span>
+                {durationSource.kind === "route" && (
+                  <Button type="button" variant="secondary" size="sm" onClick={retryRoute}>
+                    <RefreshCw size={14} aria-hidden="true" />
+                    Réessayer le calcul
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {type !== "ONE_WAY" && (
@@ -505,9 +454,7 @@ export function AdminEditTripModal({
                   label="Date de retour"
                   value={returnDate}
                   onChange={setReturnDate}
-                  minDate={
-                    departureDate || new Date().toISOString().split("T")[0]
-                  }
+                  minDate={departureDate || todayLocalDate()}
                   inline
                 />
               </div>
@@ -522,26 +469,15 @@ export function AdminEditTripModal({
                 />
               </div>
             </div>
-            {estimatedReturnArrivalTime && (
-              <span
-                style={{
-                  fontSize: "0.85rem",
-                  color: "var(--color-text-secondary)",
-                  fontStyle: "italic",
-                  marginTop: "-0.5rem",
-                }}
-              >
-                Information calculée automatiquement : fin estimée le{" "}
-                {new Date(estimatedReturnArrivalTime).toLocaleDateString(
-                  "fr-FR",
-                )}{" "}
-                vers{" "}
-                {new Date(estimatedReturnArrivalTime).toLocaleTimeString(
-                  "fr-FR",
-                  { hour: "2-digit", minute: "2-digit" },
-                )}
-              </span>
-            )}
+            {/* L'arrivée du retour, ou le refus d'un retour avant l'arrivée de l'aller, avant tout clic */}
+            <div className="trip-estimate" aria-live="polite" style={{ marginBottom: 0 }}>
+              {estimate.returnArrivalText && <div className="trip-estimate-arrival">{estimate.returnArrivalText}</div>}
+              {estimate.returnError && (
+                <div className="trip-estimate-error" role="alert">
+                  {estimate.returnError}
+                </div>
+              )}
+            </div>
           </div>
         )}
 

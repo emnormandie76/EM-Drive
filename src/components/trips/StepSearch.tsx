@@ -15,7 +15,7 @@ import { Select } from "@/components/ui/Select";
 import { ErrorState } from "@/components/ui/PageState";
 import { AddressAutocomplete } from "./AddressAutocomplete";
 import { fetchAvailability } from "./trip-request";
-import { GeoLocation } from "@/hooks/use-geo";
+import { GeoLocation, useRouteDuration } from "@/hooks/use-geo";
 import type { Campus } from "@/hooks/use-vehicles";
 import { toast } from "sonner";
 import { RefreshCw, Search } from "lucide-react";
@@ -24,8 +24,8 @@ import { fetchJson } from "@/lib/utils/fetch-json";
 import { initialCampusChoice } from "@/lib/utils/booking-prefill";
 import { todayLocalDate } from "@/lib/utils/local-datetime";
 import type { NextTripView } from "@/lib/utils/next-trip";
-import { loadRouteMinutes, type LngLat } from "@/lib/utils/route-duration";
-import { estimateTrip, type RouteDuration } from "@/lib/utils/trip-estimate";
+import type { LngLat } from "@/lib/utils/route-duration";
+import { estimateTrip } from "@/lib/utils/trip-estimate";
 import "./trips.css";
 
 import useSWR from "swr";
@@ -67,19 +67,6 @@ interface StepSearchProps {
   /** Appelé à chaque changement du formulaire : les résultats affichés ne correspondent plus aux critères. */
   onFormChange?: () => void;
 }
-
-/** La durée ne se relit pas d'elle-même : elle est en mémoire (`loadRouteMinutes`), et un échec se relance à la main. */
-const ROUTE_SWR_OPTIONS = {
-  revalidateOnFocus: false,
-  revalidateOnReconnect: false,
-  revalidateIfStale: false,
-  shouldRetryOnError: false,
-};
-
-type RouteKey = readonly ["route-minutes", number, number, number, number];
-
-const fetchRouteKey = ([, originLng, originLat, destinationLng, destinationLat]: RouteKey) =>
-  loadRouteMinutes([originLng, originLat], [destinationLng, destinationLat]);
 
 export function StepSearch({
   onResults,
@@ -153,21 +140,7 @@ export function StepSearch({
         : null;
 
   // ── Durée du trajet : une lecture par paire départ-destination (piège 4) ──
-  const routeKey: RouteKey | null =
-    origin && destination ? ["route-minutes", origin[0], origin[1], destination[0], destination[1]] : null;
-  const {
-    data: routeMinutes,
-    error: routeError,
-    mutate: retryRoute,
-  } = useSWR<number, Error, RouteKey | null>(routeKey, fetchRouteKey, ROUTE_SWR_OPTIONS);
-
-  const duration: RouteDuration = !routeKey
-    ? { status: "idle" }
-    : routeMinutes !== undefined
-      ? { status: "known", minutes: routeMinutes }
-      : routeError
-        ? { status: "unknown", message: routeError.message || "Le serveur n'a pas répondu comme prévu." }
-        : { status: "loading" };
+  const { duration, retry: retryRoute } = useRouteDuration(origin, destination);
 
   // Recalculé à chaque rendu, donc à chaque frappe, sans appel
   const estimate = estimateTrip({

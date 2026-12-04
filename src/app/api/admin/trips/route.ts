@@ -1,11 +1,10 @@
 // GET /api/admin/trips — Liste de tous les trajets pour l'administration
 
 import { NextRequest, NextResponse } from "next/server";
-import type { Prisma } from "@/generated/prisma/client";
 import { requireAdminSession } from "@/lib/api-helpers";
 import { prisma } from "@/lib/prisma";
+import { INVALID_DAY_MESSAGE, parseAdminTripFilters } from "@/lib/utils/admin-trip-filters";
 import { getTripDisplayStatus } from "@/lib/utils/dates";
-import { parseDepartureDay } from "@/lib/utils/trip-period";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAdminSession();
@@ -16,33 +15,12 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(parseInt(searchParams.get("limit") ?? "20", 10), 100);
   const skip = (page - 1) * limit;
 
-  // Filtres optionnels
-  const status = searchParams.get("status");
-  const vehicleId = searchParams.get("vehicleId");
-  const dateStr = searchParams.get("date");
-
-  // Jour du départ, à l'heure de Paris (défaut 10)
-  const day = parseDepartureDay(dateStr);
-  if (day === "invalid") {
-    return NextResponse.json(
-      { error: "VALIDATION_ERROR", message: "Date invalide : « date » s'écrit AAAA-MM-JJ, et le jour doit exister." },
-      { status: 400 }
-    );
+  // Filtres de l'écran : statut, véhicule, jour du départ à l'heure de Paris (défaut 10) ; les mêmes pour l'export
+  const filters = parseAdminTripFilters(searchParams);
+  if (filters === "invalid") {
+    return NextResponse.json({ error: "VALIDATION_ERROR", message: INVALID_DAY_MESSAGE }, { status: 400 });
   }
-
-  const where: Prisma.TripWhereInput = day ? { ...day } : {};
-
-  if (status) {
-    if (status === "CANCELLED") {
-       where.status = "CANCELLED";
-    } else {
-       where.status = { not: "CANCELLED" };
-    }
-  }
-
-  if (vehicleId) {
-    where.vehicleId = vehicleId;
-  }
+  const { where } = filters;
 
   try {
     const [trips, total] = await Promise.all([

@@ -1,5 +1,6 @@
 // src/hooks/use-geo.ts
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import useSWR from "swr";
 import {
   AUTOCOMPLETE_DEBOUNCE_MS,
   autocompleteQuery,
@@ -7,6 +8,8 @@ import {
   initialAutocompleteState,
 } from "@/lib/utils/address-autocomplete";
 import { fetchJson } from "@/lib/utils/fetch-json";
+import { loadRouteMinutes, type LngLat } from "@/lib/utils/route-duration";
+import type { RouteDuration } from "@/lib/utils/trip-estimate";
 
 export interface GeoLocation {
   label: string;
@@ -16,10 +19,43 @@ export interface GeoLocation {
   postcode?: string;
 }
 
-export interface RouteStats {
-  distanceKm: number;
-  durationMin: number;
-  fallback: boolean;
+/** La durée ne se relit pas d'elle-même : elle est en mémoire (`loadRouteMinutes`), et un échec se relance à la main. */
+const ROUTE_SWR_OPTIONS = {
+  revalidateOnFocus: false,
+  revalidateOnReconnect: false,
+  revalidateIfStale: false,
+  shouldRetryOnError: false,
+};
+
+type RouteKey = readonly ["route-minutes", number, number, number, number];
+
+const fetchRouteKey = ([, originLng, originLat, destinationLng, destinationLat]: RouteKey) =>
+  loadRouteMinutes([originLng, originLat], [destinationLng, destinationLat]);
+
+/**
+ * La durée d'un trajet entre deux points, lue par `/api/geo/directions` **une fois par paire** puis gardée en mémoire
+ * de la page (`loadRouteMinutes`, piège 4 : service à quota, 20 calculs par minute et par personne, D44). Sans paire,
+ * rien n'est lu (`idle`). Un échec rend la cause (message du serveur), et `retry` relance la lecture à la main.
+ * Employé par l'étape Recherche de la réservation (demande 5) et la modale admin d'un trajet (défaut 13).
+ */
+export function useRouteDuration(origin: LngLat | null, destination: LngLat | null) {
+  const routeKey: RouteKey | null =
+    origin && destination ? ["route-minutes", origin[0], origin[1], destination[0], destination[1]] : null;
+  const { data, error, mutate } = useSWR<number, Error, RouteKey | null>(routeKey, fetchRouteKey, ROUTE_SWR_OPTIONS);
+
+  const duration: RouteDuration = !routeKey
+    ? { status: "idle" }
+    : data !== undefined
+      ? { status: "known", minutes: data }
+      : error
+        ? { status: "unknown", message: error.message || "Le serveur n'a pas répondu comme prévu." }
+        : { status: "loading" };
+
+  const retry = useCallback(() => {
+    void mutate();
+  }, [mutate]);
+
+  return { duration, retry };
 }
 
 /**
@@ -66,29 +102,4 @@ export function useAddressAutocomplete() {
   }, []);
 
   return { query, setQuery, results: state.results, isLoading: waiting || state.loading, search };
-}
-
-export async function getDirections(origin: [number, number], destination: [number, number]): Promise<RouteStats | null> {
-  try {
-    const sp = new URLSearchParams({
-      originLng: origin[0].toString(),
-      originLat: origin[1].toString(),
-      destLng: destination[0].toString(),
-      destLat: destination[1].toString(),
-    });
-    
-    const res = await fetch(`/api/geo/directions?${sp.toString()}`);
-    
-    if (res.ok) {
-      const data = await res.json();
-      return {
-        distanceKm: data.distanceKm,
-        durationMin: data.durationMinutes,
-        fallback: false,
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
 }
