@@ -4,6 +4,7 @@
 import React, { useReducer, useState } from "react";
 import { StepSearch, type AvailableVehicle, type SuggestedTrip, type TripSearchParams } from "./StepSearch";
 import { StepConfirm } from "./StepConfirm";
+import { CarpoolTripCard } from "./CarpoolTripCard";
 import { initialWizardState, wizardReducer } from "./wizard-state";
 import { Card, CardBody } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/PageState";
@@ -100,6 +101,7 @@ export function TripWizard({ initialOriginCampusId }: TripWizardProps) {
 
         {search && (
           <div className="animate-slide-up">
+            {/* Défaut 2 : même campus, même destination, à deux heures près, ni partis, ni conduits ni rejoints par l'appelant */}
             {search.suggestedTrips.length > 0 && (
               <div className="carpool-suggestion">
                 <h4><Users size={20} /> Covoiturage suggéré</h4>
@@ -107,24 +109,8 @@ export function TripWizard({ initialOriginCampusId }: TripWizardProps) {
                   Des trajets correspondent déjà à vos critères. Pourquoi ne pas vous joindre à eux ?
                 </p>
                 <div className="flex flex-col gap-2">
-                  {search.suggestedTrips.map(t => (
-                    <div
-                      key={t.id}
-                      className="bg-white p-3 rounded flex justify-between items-center gap-2"
-                      style={{ color: "var(--color-text)", flexWrap: "wrap" }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <strong>{t.origin} → {t.destination}</strong>
-                        <div className="text-sm" style={{ color: "var(--color-text-secondary)" }}>Conduit par {t.driverDisplayName} • {t.seatsAvailable} place(s) restante(s)</div>
-                      </div>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => router.push(`/trips/${t.id}`)}
-                      >
-                        Voir le trajet
-                      </Button>
-                    </div>
+                  {search.suggestedTrips.map((t) => (
+                    <CarpoolTripCard key={t.id} trip={t} title="Covoiturage" />
                   ))}
                 </div>
               </div>

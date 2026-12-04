@@ -4,11 +4,12 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Card, CardBody } from "@/components/ui/Card";
 import { TripSearchParams } from "./StepSearch";
+import { buildCreateTripPayload } from "./trip-request";
 import { Car, MapPin, Calendar, Clock, Info } from "lucide-react";
 import { toast } from "sonner";
-import { format } from "date-fns";
-import { fr } from "date-fns/locale";
 import { useSession } from "next-auth/react";
+import { formatDayTime } from "@/lib/utils/time-text";
+import { arrivalLine } from "@/lib/utils/trip-estimate";
 import {
   UserSearchAutocomplete,
   UserSuggestion,
@@ -75,38 +76,18 @@ export function StepConfirm({
   };
 
   const handleSubmit = () => {
-    // API Expects `originCampusId`, `destinationCampusId` or `destinationOtherLabel`.
-    const payload = {
-      vehicleId: vehicle.id,
-      type: params.isRoundTrip ? "ROUND_TRIP" : "ONE_WAY",
-      originCampusId: params.originCampusId,
-      destinationCampusId: params.destinationCampusId,
-      destinationOtherLabel: params.destinationCampusId
-        ? undefined
-        : params.destinationText,
-      // returnCampusId ? si pas renseigné le backend assume l'origine. On passe l'origine.
-      returnCampusId: params.isRoundTrip ? params.originCampusId : undefined,
-      departureTime: params.departureTime.toISOString(),
-      estimatedArrivalTime: params.estimatedArrivalTime.toISOString(),
-      returnDepartureTime: params.returnDepartureTime?.toISOString(),
-      estimatedReturnArrivalTime:
-        params.estimatedReturnArrivalTime?.toISOString(),
-      comment,
-      // Le sub et l'adresse seulement : le serveur relit le nom et l'adresse dans l'annuaire (D24)
-      driverSub:
-        !isForMe && selectedDriver ? selectedDriver.sub : undefined,
-      driverEmail:
-        !isForMe && selectedDriver ? selectedDriver.email : undefined,
-      passengers: passengers.map((p) => ({
-        userSub: p.sub,
-        userEmail: p.email,
-      })),
-    };
-
     if (!isForMe && !selectedDriver) {
       toast.error("Veuillez sélectionner un conducteur pour ce trajet.");
       return;
     }
+
+    // Défaut 1 : une adresse « Autre » part en ROUND_TRIP_OTHER, avec ses coordonnées (trip-request.ts, testé).
+    // Le sub et l'adresse seulement : le serveur relit le nom et l'adresse dans l'annuaire (D24)
+    const payload = buildCreateTripPayload(params, vehicle, {
+      comment,
+      driver: !isForMe && selectedDriver ? { sub: selectedDriver.sub, email: selectedDriver.email } : undefined,
+      passengers: passengers.map((p) => ({ sub: p.sub, email: p.email })),
+    });
 
     onConfirm(payload);
   };
@@ -213,11 +194,9 @@ export function StepConfirm({
                   color: "var(--color-text-secondary)",
                 }}
               >
-                <Calendar size={16} />{" "}
-                {format(params.departureTime, "dd MMM yyyy à HH:mm", {
-                  locale: fr,
-                })}
+                <Calendar size={16} /> {formatDayTime(params.departureTime)}
               </div>
+              {/* D82 : l'heure estimée reste dans le récapitulatif, avec son jour s'il change */}
               <div
                 style={{
                   display: "flex",
@@ -227,8 +206,8 @@ export function StepConfirm({
                   color: "var(--color-text-secondary)",
                 }}
               >
-                <Clock size={14} /> Arrivée estimée :{" "}
-                {format(params.estimatedArrivalTime, "HH:mm")}
+                <Clock size={14} />{" "}
+                {arrivalLine(params.departureTime, params.estimatedArrivalTime, params.destinationText)}
               </div>
             </div>
 
@@ -260,10 +239,7 @@ export function StepConfirm({
                       color: "var(--color-text-secondary)",
                     }}
                   >
-                    <Calendar size={16} />{" "}
-                    {format(params.returnDepartureTime, "dd MMM yyyy à HH:mm", {
-                      locale: fr,
-                    })}
+                    <Calendar size={16} /> {formatDayTime(params.returnDepartureTime)}
                   </div>
                   <div
                     style={{
@@ -271,11 +247,11 @@ export function StepConfirm({
                       alignItems: "center",
                       gap: "8px",
                       fontSize: "0.85rem",
-                      color: "var(--color-text-tertiary)",
+                      color: "var(--color-text-secondary)",
                     }}
                   >
-                    <Clock size={14} /> Fin estimée :{" "}
-                    {format(params.estimatedReturnArrivalTime, "HH:mm")}
+                    <Clock size={14} />{" "}
+                    {arrivalLine(params.returnDepartureTime, params.estimatedReturnArrivalTime, params.originLabel)}
                   </div>
                 </div>
               )}

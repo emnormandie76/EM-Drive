@@ -7,6 +7,7 @@ import type { AvailableVehicle, TripSearchParams } from "@/components/trips/Step
 
 const params: TripSearchParams = {
   originCampusId: "campus-1",
+  originLabel: "Le Havre",
   destinationText: "Caen",
   destinationCampusId: "campus-2",
   departureTime: new Date("2026-11-10T08:00:00.000Z"),

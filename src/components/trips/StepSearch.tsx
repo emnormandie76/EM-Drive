@@ -1,24 +1,44 @@
-// src/components/trips/StepSearch.tsx
+// src/components/trips/StepSearch.tsx — Étape Recherche de la réservation
+// Depuis l'étape 3 du chantier « améliorations et défauts » :
+//   - l'heure estimée s'affiche sous l'heure de départ et sous l'heure de retour, dès la saisie (demande 5, D82) ; la
+//     durée du trajet se lit une fois par paire départ-destination (piège 4), un changement d'heure se recalcule sans
+//     appel (`estimateTrip`) ; sans durée, aucune heure n'est inventée et l'écran le dit (défaut 3) ;
+//   - le prochain départ disponible s'affiche sous le formulaire (demande 6, D83 à D85) ;
+//   - la date minimale est la date locale (défaut 11) ; la recherche rend le message du serveur (défaut 4) et envoie
+//     la destination (défaut 2).
 import React, { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { ErrorState } from "@/components/ui/PageState";
 import { AddressAutocomplete } from "./AddressAutocomplete";
-import { GeoLocation, getDirections } from "@/hooks/use-geo";
+import { CarpoolTripCard } from "./CarpoolTripCard";
+import { fetchAvailability } from "./trip-request";
+import { GeoLocation } from "@/hooks/use-geo";
 import type { Campus } from "@/hooks/use-vehicles";
 import { toast } from "sonner";
-import { Search } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 import { DatePickerInput } from "@/components/ui/CustomCalendarPicker";
 import { fetchJson } from "@/lib/utils/fetch-json";
+import { todayLocalDate } from "@/lib/utils/local-datetime";
+import type { NextTripView } from "@/lib/utils/next-trip";
+import { loadRouteMinutes, type LngLat } from "@/lib/utils/route-duration";
+import { formatDay } from "@/lib/utils/time-text";
+import { estimateTrip, nextDepartureFrom, type RouteDuration } from "@/lib/utils/trip-estimate";
 import "./trips.css";
 
 import useSWR from "swr";
 
 export interface TripSearchParams {
   originCampusId: string;
+  /** Nom du campus de départ, où le retour ramène. */
+  originLabel: string;
   destinationText: string;
+  /** Absent pour une adresse « Autre ». */
   destinationCampusId?: string;
+  /** Coordonnées d'une adresse « Autre », envoyées avec la réservation (défaut 1). */
+  destinationLatitude?: number;
+  destinationLongitude?: number;
   departureTime: Date;
   estimatedArrivalTime: Date;
   returnDepartureTime?: Date;
@@ -34,20 +54,8 @@ export interface AvailableVehicle {
   seats: number;
 }
 
-/** Covoiturage proposé par GET /api/vehicles/availability (dates en texte ISO, comme toute réponse JSON). */
-export interface SuggestedTrip {
-  id: string;
-  driverDisplayName: string;
-  departureTime: string;
-  origin: string;
-  destination: string;
-  seatsAvailable: number;
-}
-
-interface AvailabilityResponse {
-  availableVehicles: AvailableVehicle[];
-  suggestedTrips: SuggestedTrip[];
-}
+/** Covoiturage proposé par GET /api/vehicles/availability, décrit comme l'encart de l'accueil (dates en texte ISO). */
+export type SuggestedTrip = NextTripView;
 
 interface StepSearchProps {
   onResults: (
@@ -59,6 +67,19 @@ interface StepSearchProps {
   /** Appelé à chaque changement du formulaire : les résultats affichés ne correspondent plus aux critères. */
   onFormChange?: () => void;
 }
+
+/** La durée ne se relit pas d'elle-même : elle est en mémoire (`loadRouteMinutes`), et un échec se relance à la main. */
+const ROUTE_SWR_OPTIONS = {
+  revalidateOnFocus: false,
+  revalidateOnReconnect: false,
+  revalidateIfStale: false,
+  shouldRetryOnError: false,
+};
+
+type RouteKey = readonly ["route-minutes", number, number, number, number];
+
+const fetchRouteKey = ([, originLng, originLat, destinationLng, destinationLat]: RouteKey) =>
+  loadRouteMinutes([originLng, originLat], [destinationLng, destinationLat]);
 
 export function StepSearch({ onResults, initialParams, onFormChange }: StepSearchProps) {
   const { data: campuses, error: campusesError, mutate: retryCampuses } = useSWR<Campus[]>("/api/campuses", fetchJson);
@@ -108,108 +129,110 @@ export function StepSearch({ onResults, initialParams, onFormChange }: StepSearc
     update(setIsRoundTripState, checked);
   };
 
+  // ── Départ et destination choisis ──
+  const originCampus = CAMPUSES.find((c) => c.id === originCampusId);
+  const destCampus = destinationMode === "CAMPUS" ? CAMPUSES.find((c) => c.id === destCampusId) : undefined;
+  const sameCampus = destinationMode === "CAMPUS" && !!originCampusId && originCampusId === destCampusId;
+  const destinationLabel = destinationMode === "CAMPUS" ? destCampus?.name ?? "" : destinationGeo?.label ?? "";
+
+  const origin: LngLat | null = originCampus ? [originCampus.longitude, originCampus.latitude] : null;
+  const destination: LngLat | null =
+    destinationMode === "CAMPUS"
+      ? destCampus && !sameCampus
+        ? [destCampus.longitude, destCampus.latitude]
+        : null
+      : destinationGeo
+        ? [destinationGeo.longitude, destinationGeo.latitude]
+        : null;
+
+  // ── Durée du trajet : une lecture par paire départ-destination (piège 4) ──
+  const routeKey: RouteKey | null =
+    origin && destination ? ["route-minutes", origin[0], origin[1], destination[0], destination[1]] : null;
+  const {
+    data: routeMinutes,
+    error: routeError,
+    mutate: retryRoute,
+  } = useSWR<number, Error, RouteKey | null>(routeKey, fetchRouteKey, ROUTE_SWR_OPTIONS);
+
+  const duration: RouteDuration = !routeKey
+    ? { status: "idle" }
+    : routeMinutes !== undefined
+      ? { status: "known", minutes: routeMinutes }
+      : routeError
+        ? { status: "unknown", message: routeError.message || "Le serveur n'a pas répondu comme prévu." }
+        : { status: "loading" };
+
+  // Recalculé à chaque rendu, donc à chaque frappe, sans appel
+  const estimate = estimateTrip({
+    departureDate,
+    departureTime,
+    isRoundTrip,
+    returnDate,
+    returnTime,
+    duration,
+    destinationLabel,
+    returnLabel: originCampus?.name ?? "",
+  });
+
+  // ── Prochain départ disponible (demande 6, D83 à D85) ──
+  const nextFrom = nextDepartureFrom(departureDate, new Date());
+  let nextDepartureKey: string | null = null;
+  if (originCampus && destination) {
+    const query = new URLSearchParams({ originCampusId: originCampus.id });
+    if (destinationMode === "CAMPUS" && destCampus) query.set("destinationCampusId", destCampus.id);
+    else if (destinationGeo) query.set("destinationOtherLabel", destinationGeo.label);
+    if (nextFrom) query.set("from", nextFrom);
+    nextDepartureKey = `/api/trips/next-departure?${query}`;
+  }
+  const { data: nextDepartureData } = useSWR<{ nextDeparture: NextTripView | null }>(nextDepartureKey, fetchJson, {
+    revalidateOnFocus: false,
+  });
+  const nextDeparture = nextDepartureKey ? nextDepartureData?.nextDeparture ?? null : null;
+
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (CAMPUSES.length === 0) return;
     const searchedVersion = formVersion.current;
 
-    if (!departureDate || !departureTime) {
-      toast.error("Veuillez renseigner la date et l'heure de départ.");
+    if (sameCampus) {
+      toast.error("L'origine et la destination ne peuvent pas être le même campus.");
+      return;
+    }
+    if (!originCampus) {
+      toast.error("Campus de départ invalide.");
+      return;
+    }
+    // Jamais d'heure d'arrivée inventée (défaut 3) : sans durée connue, la recherche ne part pas
+    if (estimate.blocker || !estimate.departure || !estimate.arrival) {
+      toast.error(estimate.blocker ?? "Veuillez renseigner la date et l'heure de départ.");
       return;
     }
 
+    const params: TripSearchParams = {
+      originCampusId,
+      originLabel: originCampus.name,
+      destinationText: destinationLabel,
+      destinationCampusId: destinationMode === "CAMPUS" ? destCampusId : undefined,
+      destinationLatitude: destinationMode === "OTHER" ? destinationGeo?.latitude : undefined,
+      destinationLongitude: destinationMode === "OTHER" ? destinationGeo?.longitude : undefined,
+      departureTime: estimate.departure,
+      estimatedArrivalTime: estimate.arrival,
+      returnDepartureTime: estimate.returnDeparture ?? undefined,
+      estimatedReturnArrivalTime: estimate.returnArrival ?? undefined,
+      isRoundTrip,
+    };
+
     setIsLoading(true);
-
     try {
-      const originCampus = CAMPUSES.find(c => c.id === originCampusId);
-      if (!originCampus) throw new Error("Campus origine invalide");
-
-      let destLabel = "";
-      let destGeoInfo: [number, number];
-
-      if (destinationMode === "CAMPUS") {
-        if (originCampusId === destCampusId) {
-          toast.error("L'origine et la destination ne peuvent pas être le même campus.");
-          setIsLoading(false);
-          return;
-        }
-        const dc = CAMPUSES.find(c => c.id === destCampusId);
-        if (!dc) throw new Error("Campus destination invalide");
-        destLabel = dc.name;
-        destGeoInfo = [dc.longitude, dc.latitude];
-      } else {
-        if (!destinationGeo) {
-          toast.error("Veuillez sélectionner une destination valide.");
-          setIsLoading(false);
-          return;
-        }
-        destLabel = destinationGeo.label;
-        destGeoInfo = [destinationGeo.longitude, destinationGeo.latitude];
-      }
-
-      // 1. Compute ETA
-      const depDateObj = new Date(`${departureDate}T${departureTime}`);
-
-      const routeStats = await getDirections(
-        [originCampus.longitude, originCampus.latitude],
-        destGeoInfo
-      );
-
-      const durationMs = (routeStats?.durationMin || 60) * 60000;
-      const estimatedArrivalTime = new Date(depDateObj.getTime() + durationMs);
-
-      let returnDateObj: Date | undefined;
-      let estimatedReturnArrivalTime: Date | undefined;
-
-      if (isRoundTrip) {
-        if (!returnDate || !returnTime) {
-          toast.error("Veuillez renseigner la date et l'heure de retour.");
-          setIsLoading(false);
-          return;
-        }
-        returnDateObj = new Date(`${returnDate}T${returnTime}`);
-        if (returnDateObj <= estimatedArrivalTime) {
-          toast.error("L'heure de retour doit être postérieure à l'arrivée.");
-          setIsLoading(false);
-          return;
-        }
-        estimatedReturnArrivalTime = new Date(returnDateObj.getTime() + durationMs);
-      }
-
-      const params: TripSearchParams = {
-        originCampusId,
-        destinationText: destLabel,
-        destinationCampusId: destinationMode === "CAMPUS" ? destCampusId : undefined,
-        departureTime: depDateObj,
-        estimatedArrivalTime,
-        returnDepartureTime: returnDateObj,
-        estimatedReturnArrivalTime,
-        isRoundTrip,
-      };
-
-      // 2. Fetch available vehicles
-      const queryParams = new URLSearchParams({
-        originCampusId: params.originCampusId,
-        departureTime: params.departureTime.toISOString(),
-        estimatedArrivalTime: params.estimatedArrivalTime.toISOString(),
-      });
-      if (params.returnDepartureTime && params.estimatedReturnArrivalTime) {
-        queryParams.append("returnDepartureTime", params.returnDepartureTime.toISOString());
-        queryParams.append("estimatedReturnArrivalTime", params.estimatedReturnArrivalTime.toISOString());
-      }
-
-      const response = await fetch(`/api/vehicles/availability?${queryParams.toString()}`);
-      if (!response.ok) throw new Error("Erreur lors de la recherche des véhicules.");
-
-      const data: AvailabilityResponse = await response.json();
+      // fetchJson : une erreur porte le message du serveur (défaut 4)
+      const data = await fetchAvailability(params);
 
       // Le formulaire a changé pendant la recherche : ces résultats ne valent plus pour lui
       if (searchedVersion !== formVersion.current) return;
       onResults(params, data.availableVehicles, data.suggestedTrips);
-
     } catch (error) {
-      toast.error((error instanceof Error && error.message) || "Erreur de calcul.");
+      toast.error((error instanceof Error && error.message) || "Erreur lors de la recherche des véhicules.");
     } finally {
       setIsLoading(false);
     }
@@ -225,6 +248,8 @@ export function StepSearch({ onResults, initialParams, onFormChange }: StepSearc
       />
     );
   }
+
+  const today = todayLocalDate();
 
   return (
     <form onSubmit={handleSearch} className="flex flex-col gap-4">
@@ -278,15 +303,31 @@ export function StepSearch({ onResults, initialParams, onFormChange }: StepSearc
           label="Date de départ"
           value={departureDate}
           onChange={(value) => update(setDepartureDate, value)}
-          minDate={new Date().toISOString().split('T')[0]}
+          minDate={today}
         />
-        <Input
-          type="time"
-          label="Heure de départ"
-          value={departureTime}
-          onChange={(e) => update(setDepartureTime, e.target.value)}
-          required
-        />
+        <div>
+          <Input
+            type="time"
+            label="Heure de départ"
+            value={departureTime}
+            onChange={(e) => update(setDepartureTime, e.target.value)}
+            required
+          />
+          {/* Demande 5 : l'arrivée estimée sous l'heure de départ, recalculée à chaque changement d'heure */}
+          <div className="trip-estimate" aria-live="polite">
+            {estimate.arrivalText && <div className="trip-estimate-arrival">{estimate.arrivalText}</div>}
+            {estimate.durationText && <div>{estimate.durationText}</div>}
+            {estimate.durationError && (
+              <div className="trip-estimate-error" role="alert">
+                <span>{estimate.durationError}</span>
+                <Button type="button" variant="secondary" size="sm" onClick={() => retryRoute()}>
+                  <RefreshCw size={14} aria-hidden="true" />
+                  Réessayer le calcul
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="flex flex-col gap-3 mt-4 mb-6">
@@ -316,15 +357,39 @@ export function StepSearch({ onResults, initialParams, onFormChange }: StepSearc
             label="Date de retour"
             value={returnDate}
             onChange={(value) => update(setReturnDate, value)}
-            minDate={departureDate || new Date().toISOString().split('T')[0]}
+            minDate={departureDate || today}
           />
-          <Input
-            type="time"
-            label="Heure de retour"
-            value={returnTime}
-            onChange={(e) => update(setReturnTime, e.target.value)}
-            required
-          />
+          <div>
+            <Input
+              type="time"
+              label="Heure de retour"
+              value={returnTime}
+              onChange={(e) => update(setReturnTime, e.target.value)}
+              required
+            />
+            {/* L'arrivée du retour, ou le refus d'un retour avant l'arrivée de l'aller, avant tout clic */}
+            <div className="trip-estimate" aria-live="polite">
+              {estimate.returnArrivalText && <div className="trip-estimate-arrival">{estimate.returnArrivalText}</div>}
+              {estimate.returnError && (
+                <div className="trip-estimate-error" role="alert">
+                  {estimate.returnError}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Demande 6 : le prochain covoiturage du campus vers la destination choisie, rien s'il n'y en a pas */}
+      {nextDeparture && originCampus && (
+        <div className="next-departure">
+          <div className="next-departure-title">Prochain départ disponible</div>
+          <p className="text-sm mb-2" style={{ color: "var(--color-text-secondary)" }}>
+            De {originCampus.name} vers {destinationLabel}, à partir{" "}
+            {nextFrom ? `du ${formatDay(new Date(nextFrom))}` : "de maintenant"} : un collègue part déjà, vous
+            pouvez le rejoindre.
+          </p>
+          <CarpoolTripCard trip={nextDeparture} title="Covoiturage" />
         </div>
       )}
 

@@ -18,6 +18,8 @@ export const ACCESS_POLICY: Record<string, Record<string, Guard>> = {
   "trips/[id]": { GET: "auth", PATCH: "auth", DELETE: "auth" },
   "trips/[id]/passengers": { POST: "auth" },
   "trips/[id]/passengers/[passengerId]": { DELETE: "auth" },
+  // Étape 3 du chantier « améliorations et défauts » : prochain départ disponible (demande 6, D83 à D85)
+  "trips/next-departure": { GET: "auth" },
   "geo/autocomplete": { GET: "auth" },
   "geo/directions": { GET: "auth" },
   "users/search": { GET: "auth" },

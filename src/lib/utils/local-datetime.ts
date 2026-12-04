@@ -9,6 +9,14 @@ export function toLocalFields(instant: string | Date) {
   return { date: local.slice(0, 10), time: local.slice(11, 16) };
 }
 
+/**
+ * La date du jour (AAAA-MM-JJ) à l'heure du navigateur : la date minimale d'un formulaire (défaut 11). En UTC
+ * (`toISOString`), la veille restait proposée entre 0 h et 1 h à Paris (2 h l'été).
+ */
+export function todayLocalDate(now: Date = new Date()): string {
+  return toLocalFields(now).date;
+}
+
 /** Instant saisi dans les champs (heure locale du navigateur) ; null si un champ manque ou n'est pas une date. */
 export function fromLocalFields(date: string, time: string): Date | null {
   if (!date || !time) return null;

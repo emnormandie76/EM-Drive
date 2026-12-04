@@ -1,8 +1,10 @@
-// GET /api/vehicles/availability — Véhicules disponibles pour un créneau donné
+// GET /api/vehicles/availability — Véhicules disponibles pour un créneau donné, et covoiturages suggérés
+// La destination (`destinationCampusId`, ou `destinationOtherLabel` pour une adresse « Autre ») filtre les
+// covoiturages suggérés (défaut 2) ; l'appelant, qui ne se voit pas proposer ses propres trajets, vient de la session.
 
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthSession } from "@/lib/api-helpers";
-import { getAvailableVehicles, getSuggestedTrips } from "@/lib/services/vehicle-service";
+import { getAvailableVehicles, getSuggestedTrips, parseTripDestination } from "@/lib/services/vehicle-service";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAuthSession();
@@ -14,7 +16,7 @@ export async function GET(request: NextRequest) {
   const estimatedArrivalTimeStr = searchParams.get("estimatedArrivalTime");
   const returnDepartureTimeStr = searchParams.get("returnDepartureTime");
   const estimatedReturnArrivalTimeStr = searchParams.get("estimatedReturnArrivalTime");
-  const destinationCampusId = searchParams.get("destinationCampusId");
+  const destination = parseTripDestination(searchParams.get("destinationCampusId"), searchParams.get("destinationOtherLabel"));
 
   // Validation des paramètres requis
   if (!originCampusId || !departureTimeStr || !estimatedArrivalTimeStr) {
@@ -43,7 +45,7 @@ export async function GET(request: NextRequest) {
         ...(returnDepartureTimeStr && { returnDepartureTime: new Date(returnDepartureTimeStr) }),
         ...(estimatedReturnArrivalTimeStr && { estimatedReturnArrivalTime: new Date(estimatedReturnArrivalTimeStr) }),
       }),
-      getSuggestedTrips(originCampusId, destinationCampusId, departureTime),
+      getSuggestedTrips({ originCampusId, destination, departureTime }, auth.session.user.sub),
     ]);
 
     return NextResponse.json({ availableVehicles, suggestedTrips });

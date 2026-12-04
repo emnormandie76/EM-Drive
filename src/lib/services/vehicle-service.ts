@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { addMinutes, getBufferMinutes } from "@/lib/utils/dates";
 import { VehicleNotAtCampusError, VehicleUnavailableError } from "@/lib/utils/errors";
 import { canJoinAsPassenger } from "@/lib/validators/permission-checker";
-import type { Vehicle, Campus, Passenger, TripStatus, TripType, UnavailabilityReason } from "@/generated/prisma/client";
+import type { Vehicle, Campus, Passenger, Prisma, TripStatus, TripType, UnavailabilityReason } from "@/generated/prisma/client";
 
 // ══════════════════════════════════════════════
 // TYPES
@@ -80,13 +80,14 @@ export interface AvailableVehicle {
   seats: number;
 }
 
-export interface SuggestedTrip {
-  id: string;
-  driverDisplayName: string;
-  departureTime: Date;
-  origin: string;
-  destination: string;
-  seatsAvailable: number;
+/** La destination d'une recherche : un campus, ou une adresse « Autre » (par son libellé, par exemple « Rouen »). */
+export type TripDestination = { campusId: string } | { otherLabel: string };
+
+/** Lit la destination dans l'adresse d'une route : le campus s'il est donné, sinon l'adresse « Autre » ; null sans l'un ni l'autre. */
+export function parseTripDestination(campusId: string | null, otherLabel: string | null): TripDestination | null {
+  if (campusId?.trim()) return { campusId: campusId.trim() };
+  if (otherLabel?.trim()) return { otherLabel: otherLabel.trim() };
+  return null;
 }
 
 // ══════════════════════════════════════════════
@@ -312,51 +313,99 @@ export async function getAvailableVehicles(
   return available;
 }
 
+// ══════════════════════════════════════════════
+// COVOITURAGES PROPOSÉS À LA RECHERCHE (défaut 2, demande 6)
+// ══════════════════════════════════════════════
+
+/** Ce que la description d'un trajet lit : les noms des lieux, les places du véhicule, et des passagers, seulement de quoi compter. */
+const TRIP_SUMMARY_INCLUDE = {
+  originCampus: { select: { name: true } },
+  destinationCampus: { select: { name: true } },
+  returnCampus: { select: { name: true } },
+  passengers: { select: { userSub: true, addedBy: true } },
+  vehicle: { select: { seats: true } },
+} satisfies Prisma.TripInclude;
+
+/** La même destination : le même campus d'arrivée, ou la même adresse « Autre » (D84). */
+function destinationWhere(destination: TripDestination): Prisma.TripWhereInput {
+  return "campusId" in destination
+    ? { destinationCampusId: destination.campusId }
+    : { destinationCampusId: null, destinationOtherLabel: destination.otherLabel };
+}
+
 /**
- * Retourne les trajets existants partant du même campus vers la même destination,
- * autour de la même date, avec des places disponibles.
- * Utilisé pour la suggestion de covoiturage.
+ * Les trajets que l'appelant pourrait rejoindre, du campus de départ vers la destination : prévus, pas encore partis
+ * à `now`, qu'il ne conduit pas et où il n'est pas déjà inscrit. Les places se comptent ensuite (`hasFreeSeat`).
+ * `callerSub` vient de la session, jamais de la requête.
+ */
+function carpoolWhere(
+  originCampusId: string,
+  destination: TripDestination,
+  callerSub: string,
+  now: Date,
+  extra: Prisma.TripWhereInput[] = []
+): Prisma.TripWhereInput {
+  return {
+    status: "SCHEDULED",
+    originCampusId,
+    ...destinationWhere(destination),
+    driverSub: { not: callerSub },
+    passengers: { none: { userSub: callerSub } },
+    AND: [{ departureTime: { gt: now } }, ...extra],
+  };
+}
+
+const hasFreeSeat = (trip: { passengers: unknown[]; vehicle: { seats: number } }) => trip.passengers.length < trip.vehicle.seats - 1;
+
+/**
+ * Les covoiturages suggérés par la recherche (défaut 2) : vers la même destination, au départ du même campus, à deux
+ * heures près de l'heure demandée, avec des places, pas encore partis, ni conduits ni déjà rejoints par l'appelant.
+ * Sans destination, aucun trajet ne « correspond aux critères » : rien. Chaque trajet est décrit comme l'encart de
+ * l'accueil (`NextTripSummary`), sans la liste des passagers.
  */
 export async function getSuggestedTrips(
-  originCampusId: string,
-  destinationCampusId: string | null,
-  departureTime: Date
-): Promise<SuggestedTrip[]> {
-  // Chercher les trajets ±2h autour de l'heure demandée
-  const windowStart = addMinutes(departureTime, -120);
-  const windowEnd = addMinutes(departureTime, 120);
+  query: { originCampusId: string; destination: TripDestination | null; departureTime: Date },
+  callerSub: string
+): Promise<NextTripSummary[]> {
+  if (!query.destination) return [];
 
+  const windowStart = addMinutes(query.departureTime, -120);
+  const windowEnd = addMinutes(query.departureTime, 120);
   const trips = await prisma.trip.findMany({
-    where: {
-      status: "SCHEDULED",
-      originCampusId,
-      ...(destinationCampusId && { destinationCampusId }),
-      departureTime: {
-        gte: windowStart,
-        lte: windowEnd,
-      },
-    },
-    include: {
-      passengers: true,
-      originCampus: true,
-      destinationCampus: true,
-      vehicle: true,
-    },
+    where: carpoolWhere(query.originCampusId, query.destination, callerSub, new Date(), [
+      { departureTime: { gte: windowStart, lte: windowEnd } },
+    ]),
+    orderBy: { departureTime: "asc" },
+    include: TRIP_SUMMARY_INCLUDE,
   });
 
-  return trips
-    .filter((trip) => {
-      const passengerCount = trip.passengers.length;
-      return passengerCount < trip.vehicle.seats - 1; // -1 pour le conducteur
-    })
-    .map((trip) => ({
-      id: trip.id,
-      driverDisplayName: trip.driverDisplayName,
-      departureTime: trip.departureTime,
-      origin: trip.originCampus.name,
-      destination: trip.destinationCampus?.name ?? trip.destinationOtherLabel ?? "Autre",
-      seatsAvailable: trip.vehicle.seats - 1 - trip.passengers.length,
-    }));
+  return trips.filter(hasFreeSeat).map((trip) => summarizeNextTrip(trip, trip.vehicle.seats, callerSub));
+}
+
+/** Combien de trajets lire au plus pour trouver le prochain qui a une place (au-delà, des trajets complets se suivent). */
+const NEXT_DEPARTURE_SCAN = 50;
+
+/**
+ * Le prochain départ disponible (demande 6) : le prochain covoiturage (D83) du campus de départ vers la destination
+ * choisie (D84), à partir de `from`, le début du jour saisi (D85), et jamais avant maintenant ; null s'il n'y en a
+ * pas. Les trajets complets se sautent, parmi les 50 premiers.
+ */
+export async function getNextDeparture(
+  query: { originCampusId: string; destination: TripDestination; from: Date | null },
+  callerSub: string
+): Promise<NextTripSummary | null> {
+  const now = new Date();
+  const from = query.from && query.from > now ? query.from : null;
+
+  const trips = await prisma.trip.findMany({
+    where: carpoolWhere(query.originCampusId, query.destination, callerSub, now, from ? [{ departureTime: { gte: from } }] : []),
+    orderBy: { departureTime: "asc" },
+    take: NEXT_DEPARTURE_SCAN,
+    include: TRIP_SUMMARY_INCLUDE,
+  });
+
+  const next = trips.find(hasFreeSeat);
+  return next ? summarizeNextTrip(next, next.vehicle.seats, callerSub) : null;
 }
 
 // ══════════════════════════════════════════════

@@ -129,6 +129,107 @@
   gap: 0.5rem;
 }
 
+/* Un covoiturage proposé (suggestion ou prochain départ) : écrit comme l'encart de l'accueil (D81), tout est un lien */
+.carpool-card {
+  display: block;
+  padding: 0.75rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  text-decoration: none;
+  font-size: 0.85rem;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.carpool-card:hover {
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.carpool-card:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.carpool-card-title {
+  font-weight: 600;
+  color: var(--color-info);
+  margin-bottom: 0.25rem;
+}
+
+.carpool-card-leg {
+  display: grid;
+  grid-template-columns: 3.25rem 1fr;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.carpool-card-leg-single {
+  display: block;
+}
+
+.carpool-card-leg-label {
+  font-weight: 600;
+  color: var(--color-info);
+}
+
+.carpool-card-route {
+  font-weight: 600;
+}
+
+.carpool-card-meta {
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+.carpool-card-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+/* Le prochain départ disponible, sous le formulaire de recherche (demande 6, D83) */
+.next-departure {
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  background: var(--color-info-bg);
+  border: 1px solid var(--color-info);
+  border-radius: var(--radius-md);
+}
+
+.next-departure-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-text);
+  margin-bottom: 0.5rem;
+}
+
+/* L'heure estimée sous l'heure de départ et sous l'heure de retour (demande 5) */
+.trip-estimate {
+  margin-top: -0.5rem;
+  margin-bottom: 1rem;
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+}
+
+.trip-estimate-arrival {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.trip-estimate-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--color-danger);
+}
+
 /* Trip Type Toggle */
 .trip-type-toggle {
   display: flex;

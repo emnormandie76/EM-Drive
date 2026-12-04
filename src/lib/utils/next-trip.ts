@@ -2,8 +2,7 @@
 // chantier « améliorations et défauts », D79, D80, D81). Fonctions pures, testées : le texte de l'encart et les
 // libellés des boutons. Composants client : aucun import de la base. Les dates s'écrivent à l'heure du navigateur.
 
-import { format, isSameDay } from "date-fns";
-import { fr } from "date-fns/locale";
+import { NBSP, formatDay, formatTime, formatTimeAfter } from "./time-text";
 
 /** Le prochain trajet tel que `GET /api/vehicles` le rend (`NextTripSummary`, dates en ISO). */
 export interface NextTripView {
@@ -52,21 +51,9 @@ export interface NextTripDescription {
   text: string;
 }
 
-/** Espace insécable : la ligne ne se coupe pas là. */
-const NBSP = "\u00a0";
-
-/** Un groupe de mots qui ne se coupe pas en fin de ligne. */
-const keepTogether = (text: string) => text.replace(/ /g, NBSP);
-
-/** « ven. 4 déc. » */
-const formatDay = (date: Date) => keepTogether(format(date, "EEE d MMM", { locale: fr }));
-/** « 9 h 00 » */
-const formatTime = (date: Date) => keepTogether(format(date, "H 'h' mm"));
-
 /** « ven. 4 déc., 7 h 00 → 9 h 45 » ; la flèche reste avec l'heure d'arrivée : la ligne se coupe avant elle. */
 function formatSpan(start: Date, end: Date): string {
-  const endText = isSameDay(start, end) ? formatTime(end) : `${formatDay(end)}, ${formatTime(end)}`;
-  return `${formatDay(start)}, ${formatTime(start)} →${NBSP}${endText}`;
+  return `${formatDay(start)}, ${formatTime(start)} →${NBSP}${formatTimeAfter(start, end)}`;
 }
 
 /**
