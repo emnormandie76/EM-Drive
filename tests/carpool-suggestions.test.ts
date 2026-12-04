@@ -1,9 +1,7 @@
 // tests/carpool-suggestions.test.ts — Les covoiturages que l'étape Recherche propose (étape 3 du chantier
-// « améliorations et défauts ») :
-//   - les covoiturages suggérés (défaut 2) : avant, la destination n'était pas filtrée (l'assistant ne l'envoyait
-//     pas), et la liste gardait les trajets déjà partis, ceux que l'appelant conduit et ceux où il est inscrit ;
-//   - le prochain départ disponible (demande 6, D83 à D85) : le prochain trajet prévu, du même campus vers la même
-//     destination, avec des places, à partir du jour saisi, sinon de maintenant.
+// « améliorations et défauts ») : les covoiturages suggérés (défaut 2). Avant, la destination n'était pas filtrée
+// (l'assistant ne l'envoyait pas), et la liste gardait les trajets déjà partis, ceux que l'appelant conduit et ceux
+// où il est inscrit. Le « prochain départ disponible » (demande 6) a été retiré à l'étape 4, avec ses tests (D92).
 // L'appelant vient de la session, jamais d'un paramètre. Les filtres se rejouent sur de vraies dates
 // (`where-matcher`) ; le tri et la limite aussi (`findManyOrderedIn`).
 
@@ -18,9 +16,8 @@ vi.mock("@/lib/auth", () => ({ getSession: vi.fn(), isAdmin: vi.fn() }));
 
 import { prisma } from "@/lib/prisma";
 import { getSession, isAdmin } from "@/lib/auth";
-import { getNextDeparture, getSuggestedTrips } from "@/lib/services/vehicle-service";
+import { getSuggestedTrips } from "@/lib/services/vehicle-service";
 import { GET as availabilityRoute } from "@/app/api/vehicles/availability/route";
-import { GET as nextDepartureRoute } from "@/app/api/trips/next-departure/route";
 import { resetPrismaMock, type PrismaMock } from "./helpers/prisma-mock";
 import { findManyOrderedIn } from "./helpers/where-matcher";
 import { DRIVER, OTHER, PASSENGER, makePassenger, makeTrip } from "./helpers/fixtures";
@@ -160,96 +157,6 @@ describe("getSuggestedTrips : les covoiturages suggérés (défaut 2)", () => {
 });
 
 // ══════════════════════════════════════════════
-// Demande 6 : prochain départ disponible (D83 à D85)
-// ══════════════════════════════════════════════
-
-describe("getNextDeparture : le prochain covoiturage disponible (D83, D84, D85)", () => {
-  const next = (from: Date | null = null, destination: { campusId: string } | { otherLabel: string } = toParis) =>
-    getNextDeparture({ originCampusId: "campus-1", destination, from }, CALLER);
-
-  it("rend le premier départ à venir, quel que soit l'ordre des lignes", async () => {
-    withTrips(trip("later", 72), trip("first", 30), trip("second", 48));
-    expect((await next())?.id).toBe("first");
-  });
-
-  it("saute les trajets partis, complets, annulés, conduits par l'appelant ou qu'il a rejoints", async () => {
-    withTrips(
-      trip("left", -1),
-      trip("full", 2, { passengers: fourPassengers }),
-      trip("cancelled", 3, { status: "CANCELLED" }),
-      trip("mine", 4, { driverSub: CALLER }),
-      trip("joined", 5, { passengers: [makePassenger({ userSub: CALLER })] }),
-      trip("available", 6)
-    );
-    expect((await next())?.id).toBe("available");
-  });
-
-  it("ne garde que la destination choisie (D84) et le campus de départ", async () => {
-    withTrips(
-      trip("to-le-havre", 2, { destinationCampusId: "campus-3", destinationCampus: LE_HAVRE }),
-      trip("from-le-havre", 3, { originCampusId: "campus-3", originCampus: LE_HAVRE }),
-      trip("to-paris", 10)
-    );
-    expect((await next())?.id).toBe("to-paris");
-  });
-
-  it("pour une adresse « Autre », cherche la même adresse (D84)", async () => {
-    withTrips(
-      trip("to-paris", 2),
-      trip("to-rouen", 5, { type: "ROUND_TRIP_OTHER", destinationCampusId: null, destinationCampus: null, destinationOtherLabel: "Rouen" })
-    );
-    expect((await next(null, { otherLabel: "Rouen" }))?.id).toBe("to-rouen");
-  });
-
-  it("à partir du jour saisi (D85) : un départ avant ce jour ne compte pas", async () => {
-    withTrips(trip("before", 30), trip("that-day", 340));
-    expect((await next(at(336)))?.id).toBe("that-day");
-  });
-
-  it("un départ pile au début du jour saisi compte", async () => {
-    withTrips(trip("at-midnight", 336));
-    expect((await next(at(336)))?.id).toBe("at-midnight");
-  });
-
-  it("un point de départ déjà passé vaut maintenant : jamais un trajet parti", async () => {
-    withTrips(trip("left", -1), trip("upcoming", 1));
-    expect((await next(at(-48)))?.id).toBe("upcoming");
-  });
-
-  it("rien s'il n'y en a pas", async () => {
-    withTrips(trip("left", -1), trip("full", 2, { passengers: fourPassengers }));
-    expect(await next()).toBeNull();
-  });
-
-  it("décrit le trajet comme l'encart de l'accueil, aller-retour compris, sans les passagers", async () => {
-    withTrips(
-      trip("round", 24, {
-        type: "ROUND_TRIP",
-        returnDepartureTime: at(33),
-        estimatedReturnArrivalTime: at(35.75),
-        passengers: [makePassenger()],
-      })
-    );
-    const found = await next();
-    expect(found).toMatchObject({
-      id: "round",
-      type: "ROUND_TRIP",
-      origin: "Caen",
-      destination: "Paris",
-      returnTo: "Caen",
-      departureTime: at(24),
-      estimatedArrivalTime: at(26.75),
-      returnDepartureTime: at(33),
-      endTime: at(35.75),
-      driverName: "Camille Martin",
-      seatsAvailable: 3,
-      canJoin: true,
-    });
-    expect(found).not.toHaveProperty("passengers");
-  });
-});
-
-// ══════════════════════════════════════════════
 // Les routes : l'appelant vient de la session
 // ══════════════════════════════════════════════
 
@@ -287,51 +194,5 @@ describe("GET /api/vehicles/availability : les suggestions de l'appelant (défau
   it("401 sans session", async () => {
     vi.mocked(getSession).mockResolvedValue(null);
     expect((await availabilityRoute(new NextRequest(availabilityUrl("&destinationCampusId=campus-2")))).status).toBe(401);
-  });
-});
-
-describe("GET /api/trips/next-departure (D83 à D85)", () => {
-  const call = (query: string) => nextDepartureRoute(new NextRequest(`http://localhost:3002/api/trips/next-departure?${query}`));
-
-  it("rend le prochain départ de l'appelant de la session, dates en ISO", async () => {
-    withTrips(trip("mine", 2, { driverSub: CALLER }), trip("open", 5));
-    const response = await call(`originCampusId=campus-1&destinationCampusId=campus-2&callerSub=${DRIVER}`);
-    expect(response.status).toBe(200);
-    const { nextDeparture } = await response.json();
-    expect(nextDeparture.id).toBe("open");
-    expect(nextDeparture.departureTime).toBe(at(5).toISOString());
-  });
-
-  it("lit `from` (D85) et `destinationOtherLabel` (D84)", async () => {
-    withTrips(
-      trip("rouen-soon", 2, { type: "ROUND_TRIP_OTHER", destinationCampusId: null, destinationCampus: null, destinationOtherLabel: "Rouen" }),
-      trip("rouen-later", 340, { type: "ROUND_TRIP_OTHER", destinationCampusId: null, destinationCampus: null, destinationOtherLabel: "Rouen" })
-    );
-    const { nextDeparture } = await (await call(`originCampusId=campus-1&destinationOtherLabel=Rouen&from=${at(336).toISOString()}`)).json();
-    expect(nextDeparture.id).toBe("rouen-later");
-  });
-
-  it("rend null s'il n'y en a pas", async () => {
-    withTrips();
-    const response = await call("originCampusId=campus-1&destinationCampusId=campus-2");
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ nextDeparture: null });
-  });
-
-  it.each([
-    ["sans campus de départ", "destinationCampusId=campus-2"],
-    ["sans destination", "originCampusId=campus-1"],
-    ["avec une date illisible", "originCampusId=campus-1&destinationCampusId=campus-2&from=demain"],
-  ])("400 %s, sans lecture de la base", async (_case, query) => {
-    const response = await call(query);
-    expect(response.status).toBe(400);
-    expect((await response.json()).error).toBe("VALIDATION_ERROR");
-    expect(db.trip.findMany).not.toHaveBeenCalled();
-  });
-
-  it("401 sans session", async () => {
-    vi.mocked(getSession).mockResolvedValue(null);
-    expect((await call("originCampusId=campus-1&destinationCampusId=campus-2")).status).toBe(401);
-    expect(db.trip.findMany).not.toHaveBeenCalled();
   });
 });

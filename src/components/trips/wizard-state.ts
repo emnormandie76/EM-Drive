@@ -1,8 +1,11 @@
 // src/components/trips/wizard-state.ts — État de l'assistant de réservation
 // Les résultats proposés sont toujours ceux des critères affichés : un changement du formulaire les efface,
 // et seul un véhicule de la recherche en cours se choisit (sinon on réservait sur une recherche périmée).
+// Défaut 5 (étape 4 du chantier « améliorations et défauts ») : le véhicule demandé par l'adresse vient en tête des
+// résultats s'il y figure, c'est-à-dire s'il est libre (D92).
 
 import type { AvailableVehicle, SuggestedTrip, TripSearchParams } from "./StepSearch";
+import { orderVehicles } from "./requested-vehicle";
 
 export type WizardStep = 1 | 2 | 3;
 
@@ -18,7 +21,14 @@ export interface WizardState {
 }
 
 export type WizardAction =
-  | { type: "results"; params: TripSearchParams; vehicles: AvailableVehicle[]; suggestedTrips: SuggestedTrip[] }
+  | {
+      type: "results";
+      params: TripSearchParams;
+      vehicles: AvailableVehicle[];
+      suggestedTrips: SuggestedTrip[];
+      /** Le véhicule demandé par l'adresse (défaut 5), mis en tête s'il est dans `vehicles`. */
+      requestedVehicleId?: string | null;
+    }
   | { type: "formChanged" }
   | { type: "choose"; vehicle: AvailableVehicle }
   | { type: "back" }
@@ -31,7 +41,11 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
     case "results":
       return {
         step: 1,
-        search: { params: action.params, vehicles: action.vehicles, suggestedTrips: action.suggestedTrips },
+        search: {
+          params: action.params,
+          vehicles: orderVehicles(action.vehicles, action.requestedVehicleId),
+          suggestedTrips: action.suggestedTrips,
+        },
         selectedVehicle: null,
       };
     case "formChanged":

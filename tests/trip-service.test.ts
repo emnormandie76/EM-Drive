@@ -449,8 +449,10 @@ describe("véhicule réservable : maintenance et campus de départ (D62)", () =>
     const positionQueries = db.trip.findFirst.mock.calls
       .map((call) => (call[0] as FindFirstArgs).where)
       .filter((where) => !isOverlapQuery(where));
-    expect(positionQueries).toHaveLength(1);
-    expect(positionQueries[0].id).toEqual({ not: "trip-1" });
+    // Défaut 16 (étape 4 du chantier « améliorations et défauts ») : deux lectures, le dernier aller simple fini et le
+    // dernier aller-retour fini ; chacune écarte le trajet modifié
+    expect(positionQueries).toHaveLength(2);
+    for (const where of positionQueries) expect(where.id).toEqual({ not: "trip-1" });
   });
 
   it("refuse qu'un admin passe un trajet sur un véhicule en maintenance (modale complète)", async () => {

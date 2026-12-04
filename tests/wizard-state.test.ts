@@ -61,6 +61,30 @@ describe("wizardReducer", () => {
     expect(back.search?.vehicles).toEqual([zoe]);
   });
 
+  it("défaut 5 : le véhicule demandé et libre (dans les résultats) vient en tête", () => {
+    const withRequested = wizardReducer(initialWizardState, {
+      type: "results",
+      params,
+      vehicles: [zoe, clio],
+      suggestedTrips: [],
+      requestedVehicleId: clio.id,
+    });
+    expect(withRequested.search?.vehicles).toEqual([clio, zoe]);
+    expect(wizardReducer(withRequested, { type: "formChanged" }).search).toBeNull();
+  });
+
+  it("défaut 5 : absent des résultats, le véhicule demandé ne se choisit pas (la recherche n'est jamais sautée)", () => {
+    const without = wizardReducer(initialWizardState, {
+      type: "results",
+      params,
+      vehicles: [zoe],
+      suggestedTrips: [],
+      requestedVehicleId: clio.id,
+    });
+    expect(without.search?.vehicles).toEqual([zoe]);
+    expect(wizardReducer(without, { type: "choose", vehicle: clio }).step).toBe(1);
+  });
+
   it("un véhicule devenu indisponible efface les résultats et ramène à la recherche", () => {
     const taken = wizardReducer(wizardReducer(searched, { type: "choose", vehicle: zoe }), { type: "vehicleTaken" });
     expect(taken.step).toBe(1);

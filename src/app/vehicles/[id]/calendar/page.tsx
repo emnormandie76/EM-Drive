@@ -13,8 +13,15 @@ import { Badge } from '@/components/ui/Badge';
 import { getCalendarRange, type CalendarView } from '@/lib/utils/calendar';
 import { formatPeriod, UNAVAILABILITY_LABELS, type UnavailabilityItem } from '@/lib/utils/unavailability';
 
-// Les périodes d'indisponibilité (motif et dates ; le commentaire seulement pour un admin, D67) viennent avec le véhicule
-type VehicleData = Pick<VehicleWithPosition, 'id' | 'name' | 'licensePlate'> & { unavailabilities?: UnavailabilityItem[] };
+// Les périodes d'indisponibilité (motif et dates ; le commentaire seulement pour un admin, D67) viennent avec le véhicule,
+// et le battement réglé par l'admin, pour les créneaux cliquables (D87)
+type VehicleData = Pick<VehicleWithPosition, 'id' | 'name' | 'licensePlate'> & {
+  unavailabilities?: UnavailabilityItem[];
+  bufferMinutes?: number;
+};
+
+/** Le battement par défaut (`buffer_minutes`), si la route ne le rend pas. */
+const DEFAULT_BUFFER_MINUTES = 30;
 
 /** Trajets lus par période : la route en rend 100 au plus ; au-delà, l'écran le dit. */
 const TRIPS_PER_PERIOD = 100;
@@ -143,6 +150,13 @@ export default function VehicleCalendarPage({ params }: { params: Promise<{ id: 
             setDate(nextDate);
           }}
           notice={notice}
+          // D87 : créneaux libres cliquables, une fois tous les trajets de la période chargés (jamais sur ceux d'une
+          // autre période, ni sur une période de plus de 100 trajets, dont le calendrier ne voit qu'une partie)
+          booking={tripsLoading || total > trips.length ? null : {
+            vehicleId: vehicleData.id,
+            vehicleName: vehicleData.name,
+            bufferMinutes: vehicleData.bufferMinutes ?? DEFAULT_BUFFER_MINUTES,
+          }}
         />
       )}
     </div>

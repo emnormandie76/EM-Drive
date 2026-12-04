@@ -3,16 +3,17 @@
 //   - l'heure estimée s'affiche sous l'heure de départ et sous l'heure de retour, dès la saisie (demande 5, D82) ; la
 //     durée du trajet se lit une fois par paire départ-destination (piège 4), un changement d'heure se recalcule sans
 //     appel (`estimateTrip`) ; sans durée, aucune heure n'est inventée et l'écran le dit (défaut 3) ;
-//   - le prochain départ disponible s'affiche sous le formulaire (demande 6, D83 à D85) ;
 //   - la date minimale est la date locale (défaut 11) ; la recherche rend le message du serveur (défaut 4) et envoie
 //     la destination (défaut 2).
+// Depuis l'étape 4 (demande 7, défaut 5, D87, D88) : la date, l'heure et le campus de départ peuvent venir de
+// l'adresse (calendrier, carte de l'accueil) ; la destination proposée n'est jamais le campus de départ. Le
+// « prochain départ disponible » de l'étape 3 est retiré (D92) : les covoiturages suggérés suffisent.
 import React, { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { ErrorState } from "@/components/ui/PageState";
 import { AddressAutocomplete } from "./AddressAutocomplete";
-import { CarpoolTripCard } from "./CarpoolTripCard";
 import { fetchAvailability } from "./trip-request";
 import { GeoLocation } from "@/hooks/use-geo";
 import type { Campus } from "@/hooks/use-vehicles";
@@ -20,11 +21,11 @@ import { toast } from "sonner";
 import { RefreshCw, Search } from "lucide-react";
 import { DatePickerInput } from "@/components/ui/CustomCalendarPicker";
 import { fetchJson } from "@/lib/utils/fetch-json";
+import { initialCampusChoice } from "@/lib/utils/booking-prefill";
 import { todayLocalDate } from "@/lib/utils/local-datetime";
 import type { NextTripView } from "@/lib/utils/next-trip";
 import { loadRouteMinutes, type LngLat } from "@/lib/utils/route-duration";
-import { formatDay } from "@/lib/utils/time-text";
-import { estimateTrip, nextDepartureFrom, type RouteDuration } from "@/lib/utils/trip-estimate";
+import { estimateTrip, type RouteDuration } from "@/lib/utils/trip-estimate";
 import "./trips.css";
 
 import useSWR from "swr";
@@ -58,12 +59,11 @@ export interface AvailableVehicle {
 export type SuggestedTrip = NextTripView;
 
 interface StepSearchProps {
-  onResults: (
-    params: TripSearchParams,
-    vehicles: AvailableVehicle[],
-    suggestedTrips: SuggestedTrip[]
-  ) => void;
+  onResults: (params: TripSearchParams, vehicles: AvailableVehicle[], suggestedTrips: SuggestedTrip[]) => void;
   initialParams?: Partial<TripSearchParams>;
+  /** Date (AAAA-MM-JJ) et heure (HH:MM) locales venues de l'adresse, déjà validées (`parseBookingPrefill`). */
+  initialDate?: string | null;
+  initialTime?: string | null;
   /** Appelé à chaque changement du formulaire : les résultats affichés ne correspondent plus aux critères. */
   onFormChange?: () => void;
 }
@@ -81,7 +81,13 @@ type RouteKey = readonly ["route-minutes", number, number, number, number];
 const fetchRouteKey = ([, originLng, originLat, destinationLng, destinationLat]: RouteKey) =>
   loadRouteMinutes([originLng, originLat], [destinationLng, destinationLat]);
 
-export function StepSearch({ onResults, initialParams, onFormChange }: StepSearchProps) {
+export function StepSearch({
+  onResults,
+  initialParams,
+  initialDate,
+  initialTime,
+  onFormChange,
+}: StepSearchProps) {
   const { data: campuses, error: campusesError, mutate: retryCampuses } = useSWR<Campus[]>("/api/campuses", fetchJson);
   const CAMPUSES = useMemo(() => campuses ?? [], [campuses]);
 
@@ -92,20 +98,21 @@ export function StepSearch({ onResults, initialParams, onFormChange }: StepSearc
   const [destinationMode, setDestinationMode] = useState<"CAMPUS" | "OTHER">("CAMPUS");
   const [destCampusId, setDestCampusId] = useState("");
 
-  // Set default values once campuses are loaded
+  // Une fois les campus chargés : le départ demandé s'il existe (sinon le premier), et une destination différente
   React.useEffect(() => {
-    if (CAMPUSES.length > 0) {
-      if (!originCampusId) setOriginCampusId(CAMPUSES[0].id);
-      if (!destCampusId) setDestCampusId(CAMPUSES[1]?.id || CAMPUSES[0].id);
-    }
+    if (CAMPUSES.length === 0 || destCampusId) return;
+    const choice = initialCampusChoice(CAMPUSES.map((c) => c.id), originCampusId);
+    if (!choice) return;
+    if (choice.origin !== originCampusId) setOriginCampusId(choice.origin);
+    setDestCampusId(choice.destination);
   }, [CAMPUSES, originCampusId, destCampusId]);
   const [destinationGeo, setDestinationGeo] = useState<GeoLocation | null>(null);
 
   const [isRoundTripState, setIsRoundTripState] = useState(initialParams?.isRoundTrip ?? false);
   const isRoundTrip = destinationMode === "OTHER" ? true : isRoundTripState;
 
-  const [departureDate, setDepartureDate] = useState("");
-  const [departureTime, setDepartureTime] = useState("");
+  const [departureDate, setDepartureDate] = useState(initialDate ?? "");
+  const [departureTime, setDepartureTime] = useState(initialTime ?? "");
   const [returnDate, setReturnDate] = useState("");
   const [returnTime, setReturnTime] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -173,21 +180,6 @@ export function StepSearch({ onResults, initialParams, onFormChange }: StepSearc
     destinationLabel,
     returnLabel: originCampus?.name ?? "",
   });
-
-  // ── Prochain départ disponible (demande 6, D83 à D85) ──
-  const nextFrom = nextDepartureFrom(departureDate, new Date());
-  let nextDepartureKey: string | null = null;
-  if (originCampus && destination) {
-    const query = new URLSearchParams({ originCampusId: originCampus.id });
-    if (destinationMode === "CAMPUS" && destCampus) query.set("destinationCampusId", destCampus.id);
-    else if (destinationGeo) query.set("destinationOtherLabel", destinationGeo.label);
-    if (nextFrom) query.set("from", nextFrom);
-    nextDepartureKey = `/api/trips/next-departure?${query}`;
-  }
-  const { data: nextDepartureData } = useSWR<{ nextDeparture: NextTripView | null }>(nextDepartureKey, fetchJson, {
-    revalidateOnFocus: false,
-  });
-  const nextDeparture = nextDepartureKey ? nextDepartureData?.nextDeparture ?? null : null;
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -377,19 +369,6 @@ export function StepSearch({ onResults, initialParams, onFormChange }: StepSearc
               )}
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Demande 6 : le prochain covoiturage du campus vers la destination choisie, rien s'il n'y en a pas */}
-      {nextDeparture && originCampus && (
-        <div className="next-departure">
-          <div className="next-departure-title">Prochain départ disponible</div>
-          <p className="text-sm mb-2" style={{ color: "var(--color-text-secondary)" }}>
-            De {originCampus.name} vers {destinationLabel}, à partir{" "}
-            {nextFrom ? `du ${formatDay(new Date(nextFrom))}` : "de maintenant"} : un collègue part déjà, vous
-            pouvez le rejoindre.
-          </p>
-          <CarpoolTripCard trip={nextDeparture} title="Covoiturage" />
         </div>
       )}
 

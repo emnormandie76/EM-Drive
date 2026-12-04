@@ -1,4 +1,7 @@
 // src/components/trips/TripWizard.tsx
+// Étape 4 du chantier « améliorations et défauts » (défaut 5, D88, D92) : un véhicule demandé par l'adresse
+// (calendrier, carte de l'accueil) est nommé au-dessus du formulaire, sans plus ; après la recherche, il vient en tête
+// des résultats s'il y figure (il est libre). Sinon il n'y est pas : la recherche suffit, sans texte d'explication.
 "use client";
 
 import React, { useReducer, useState } from "react";
@@ -6,9 +9,10 @@ import { StepSearch, type AvailableVehicle, type SuggestedTrip, type TripSearchP
 import { StepConfirm } from "./StepConfirm";
 import { CarpoolTripCard } from "./CarpoolTripCard";
 import { initialWizardState, wizardReducer } from "./wizard-state";
+import { requestedVehicleIntro } from "./requested-vehicle";
 import { Card, CardBody } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/PageState";
-import { Users, Info, Settings } from "lucide-react";
+import { Users, Info, Settings, Car } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
@@ -16,22 +20,29 @@ import { Button } from "@/components/ui/Button";
 /** Refus du serveur qui rendent les résultats faux : véhicule pris, en maintenance ou ailleurs (D62). */
 const VEHICLE_REFUSALS = ["VEHICLE_CONFLICT", "VEHICLE_UNAVAILABLE", "VEHICLE_NOT_AT_CAMPUS"];
 
-interface TripWizardProps {
-  initialOriginCampusId?: string;
+/** Ce que l'adresse de la réservation préremplit (déjà lu et validé par la page). */
+export interface WizardPrefill {
+  originCampusId: string | null;
+  departureDate: string | null;
+  departureTime: string | null;
+  /** Le véhicule demandé (défaut 5) ; null sans demande, ou s'il est inconnu (404). */
+  requestedVehicleId: string | null;
+  /** Son nom et sa plaque, lus avec sa position (D88) ; null si la lecture a échoué. */
+  requestedVehicle: { name: string; licensePlate: string } | null;
 }
 
-export function TripWizard({ initialOriginCampusId }: TripWizardProps) {
+interface TripWizardProps {
+  prefill: WizardPrefill;
+}
+
+export function TripWizard({ prefill }: TripWizardProps) {
   const router = useRouter();
   const [{ step, search, selectedVehicle }, dispatch] = useReducer(wizardReducer, initialWizardState);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSearchResults = (
-    params: TripSearchParams,
-    vehicles: AvailableVehicle[],
-    trips: SuggestedTrip[]
-  ) => {
-    // On reste à l'étape 1 pour que l'utilisateur choisisse son véhicule
-    dispatch({ type: "results", params, vehicles, suggestedTrips: trips });
+  const handleSearchResults = (params: TripSearchParams, vehicles: AvailableVehicle[], trips: SuggestedTrip[]) => {
+    // On reste à l'étape 1 pour que l'utilisateur choisisse son véhicule ; le véhicule demandé et libre en tête
+    dispatch({ type: "results", params, vehicles, suggestedTrips: trips, requestedVehicleId: prefill.requestedVehicleId });
   };
 
   const handleBookVehicle = (vehicle: AvailableVehicle) => {
@@ -87,14 +98,24 @@ export function TripWizard({ initialOriginCampusId }: TripWizardProps) {
 
       {/* Toujours monté : « Retour » depuis la confirmation retrouve le formulaire rempli et ses résultats */}
       <div className="animate-fade-in" hidden={step !== 1}>
+        {/* D92 : le véhicule demandé, nommé, sans plus (la recherche dit s'il est libre) */}
+        {prefill.requestedVehicleId && prefill.requestedVehicle && (
+          <div className="requested-vehicle-intro" role="note">
+            <Car size={20} aria-hidden="true" />
+            <p>{requestedVehicleIntro(prefill.requestedVehicle)}</p>
+          </div>
+        )}
+
         <Card className="mb-8">
           <CardBody>
             <StepSearch
               onResults={handleSearchResults}
               onFormChange={() => dispatch({ type: "formChanged" })}
               initialParams={{
-                originCampusId: initialOriginCampusId
+                originCampusId: prefill.originCampusId ?? undefined
               }}
+              initialDate={prefill.departureDate}
+              initialTime={prefill.departureTime}
             />
           </CardBody>
         </Card>
@@ -128,9 +149,13 @@ export function TripWizard({ initialOriginCampusId }: TripWizardProps) {
               />
             ) : (
               <div className="vehicle-results-grid">
-                {search.vehicles.map(veh => (
-                  <div key={veh.id} className="vehicle-result-card">
+                {search.vehicles.map(veh => {
+                  // Défaut 5 : le véhicule demandé est dans les résultats, donc libre ; en tête (wizard-state) et mis en avant
+                  const isRequested = veh.id === prefill.requestedVehicleId;
+                  return (
+                  <div key={veh.id} className={isRequested ? "vehicle-result-card requested" : "vehicle-result-card"}>
                     <div className="vehicle-result-body">
+                      {isRequested && <div className="vehicle-result-requested">Véhicule demandé</div>}
                       <div className="vehicle-result-header">
                         <h3 className="vehicle-result-title">
                           {veh.name}
@@ -160,7 +185,8 @@ export function TripWizard({ initialOriginCampusId }: TripWizardProps) {
                       </Button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

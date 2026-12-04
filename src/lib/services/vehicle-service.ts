@@ -98,7 +98,7 @@ export function parseTripDestination(campusId: string | null, otherLabel: string
  * Calcule le campus où se trouve le véhicule `vehicleId` à l'instant `atTime`.
  *
  * Algorithme :
- * 1. Récupérer le dernier trajet non-annulé dont la fin ≤ atTime
+ * 1. Récupérer le dernier trajet non annulé dont la fin ≤ atTime (fin : arrivée de l'aller simple, ou du retour)
  * 2. Selon le type :
  *    - ONE_WAY → véhicule au destinationCampusId
  *    - ROUND_TRIP → véhicule au originCampusId (il est revenu)
@@ -106,6 +106,12 @@ export function parseTripDestination(campusId: string | null, otherLabel: string
  * 3. Si aucun trajet → véhicule au defaultCampusId
  *
  * `excludeTripId` écarte le trajet qu'on modifie : son ancien horaire ne doit pas servir à situer le véhicule.
+ *
+ * Défaut 16 (relevé à l'essai de l'étape 4 du chantier « améliorations et défauts ») : une seule requête triée par
+ * l'arrivée du retour (NULLS LAST) faisait passer tout aller-retour avant les allers simples, qui n'ont pas de retour ;
+ * le dernier aller simple fini était ignoré dès qu'un aller-retour plus ancien existait. Deux lectures désormais :
+ * le dernier aller simple fini (par son arrivée) et le dernier aller-retour fini (par l'arrivée de son retour) ; le
+ * plus récent l'emporte. Lues l'une après l'autre : dans une transaction, les requêtes partagent une connexion.
  */
 export async function getVehiclePosition(
   vehicleId: string,
@@ -114,33 +120,42 @@ export async function getVehiclePosition(
   excludeTripId?: string
 ): Promise<string> {
   const db = tx ?? prisma;
-  const lastTrip = await db.trip.findFirst({
-    where: {
-      vehicleId,
-      ...(excludeTripId && { id: { not: excludeTripId } }),
-      status: { not: "CANCELLED" },
-      OR: [
-        {
-          type: "ONE_WAY",
-          estimatedArrivalTime: { lte: atTime },
-        },
-        {
-          type: { in: ["ROUND_TRIP", "ROUND_TRIP_OTHER"] },
-          estimatedReturnArrivalTime: { lte: atTime },
-        },
-      ],
-    },
-    orderBy: [
-      { estimatedReturnArrivalTime: { sort: "desc", nulls: "last" } },
-      { estimatedArrivalTime: "desc" },
-    ],
-    select: {
-      type: true,
-      originCampusId: true,
-      destinationCampusId: true,
-      returnCampusId: true,
-    },
+  const common = {
+    vehicleId,
+    ...(excludeTripId && { id: { not: excludeTripId } }),
+    status: { not: "CANCELLED" as const },
+  };
+  const select = {
+    type: true,
+    originCampusId: true,
+    destinationCampusId: true,
+    returnCampusId: true,
+    estimatedArrivalTime: true,
+    estimatedReturnArrivalTime: true,
+  } as const;
+
+  const lastOneWay = await db.trip.findFirst({
+    where: { ...common, type: "ONE_WAY", estimatedArrivalTime: { lte: atTime } },
+    orderBy: { estimatedArrivalTime: "desc" },
+    select,
   });
+  const lastRoundTrip = await db.trip.findFirst({
+    where: {
+      ...common,
+      type: { in: ["ROUND_TRIP", "ROUND_TRIP_OTHER"] },
+      estimatedReturnArrivalTime: { lte: atTime },
+    },
+    orderBy: { estimatedReturnArrivalTime: "desc" },
+    select,
+  });
+
+  // Le plus récent des deux, par sa fin (arrivée de l'aller simple, arrivée du retour) ; à égalité, l'aller-retour
+  const lastTrip =
+    lastOneWay && lastRoundTrip
+      ? lastOneWay.estimatedArrivalTime > (lastRoundTrip.estimatedReturnArrivalTime ?? lastRoundTrip.estimatedArrivalTime)
+        ? lastOneWay
+        : lastRoundTrip
+      : (lastOneWay ?? lastRoundTrip);
 
   if (!lastTrip) {
     const vehicle = await db.vehicle.findUniqueOrThrow({
@@ -190,6 +205,28 @@ export async function assertVehicleBookable(
   if (campusId !== originCampusId) {
     throw new VehicleNotAtCampusError();
   }
+}
+
+/**
+ * Où sera le véhicule à `atTime` (`getVehiclePosition`), avec son nom et celui du campus : le campus de départ d'une
+ * réservation préremplie depuis le calendrier ou une carte de l'accueil (D88). Null pour un véhicule inconnu.
+ */
+export async function getVehiclePositionAt(
+  vehicleId: string,
+  atTime: Date
+): Promise<{ vehicle: { id: string; name: string; licensePlate: string }; campus: { id: string; name: string } } | null> {
+  const vehicle = await prisma.vehicle.findUnique({
+    where: { id: vehicleId },
+    select: { id: true, name: true, licensePlate: true },
+  });
+  if (!vehicle) return null;
+
+  const campusId = await getVehiclePosition(vehicleId, atTime);
+  const campus = await prisma.campus.findUniqueOrThrow({ where: { id: campusId }, select: { id: true, name: true } });
+  return {
+    vehicle: { id: vehicle.id, name: vehicle.name, licensePlate: vehicle.licensePlate },
+    campus: { id: campus.id, name: campus.name },
+  };
 }
 
 /**
@@ -314,7 +351,7 @@ export async function getAvailableVehicles(
 }
 
 // ══════════════════════════════════════════════
-// COVOITURAGES PROPOSÉS À LA RECHERCHE (défaut 2, demande 6)
+// COVOITURAGES SUGGÉRÉS À LA RECHERCHE (défaut 2 ; le « prochain départ » de la demande 6 est retiré, D92)
 // ══════════════════════════════════════════════
 
 /** Ce que la description d'un trajet lit : les noms des lieux, les places du véhicule, et des passagers, seulement de quoi compter. */
@@ -380,32 +417,6 @@ export async function getSuggestedTrips(
   });
 
   return trips.filter(hasFreeSeat).map((trip) => summarizeNextTrip(trip, trip.vehicle.seats, callerSub));
-}
-
-/** Combien de trajets lire au plus pour trouver le prochain qui a une place (au-delà, des trajets complets se suivent). */
-const NEXT_DEPARTURE_SCAN = 50;
-
-/**
- * Le prochain départ disponible (demande 6) : le prochain covoiturage (D83) du campus de départ vers la destination
- * choisie (D84), à partir de `from`, le début du jour saisi (D85), et jamais avant maintenant ; null s'il n'y en a
- * pas. Les trajets complets se sautent, parmi les 50 premiers.
- */
-export async function getNextDeparture(
-  query: { originCampusId: string; destination: TripDestination; from: Date | null },
-  callerSub: string
-): Promise<NextTripSummary | null> {
-  const now = new Date();
-  const from = query.from && query.from > now ? query.from : null;
-
-  const trips = await prisma.trip.findMany({
-    where: carpoolWhere(query.originCampusId, query.destination, callerSub, now, from ? [{ departureTime: { gte: from } }] : []),
-    orderBy: { departureTime: "asc" },
-    take: NEXT_DEPARTURE_SCAN,
-    include: TRIP_SUMMARY_INCLUDE,
-  });
-
-  const next = trips.find(hasFreeSeat);
-  return next ? summarizeNextTrip(next, next.vehicle.seats, callerSub) : null;
 }
 
 // ══════════════════════════════════════════════

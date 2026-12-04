@@ -1,7 +1,9 @@
 // src/components/vehicles/VehicleCalendar.tsx — Calendrier d'un véhicule, vues Semaine et Mois.
 // La page tient la vue et la date, et charge les trajets de la période affichée (défaut 6). Chaque trajet est un
 // lien vers sa page (demande 2) ; la place d'un trajet dans la grille de 6 h à 23 h vient de `layoutWeekTripBlock`
-// (défaut 12a).
+// (défaut 12a). Depuis l'étape 4 (demande 7, D87) : un créneau libre est un lien vers la réservation préremplie,
+// au clavier comme à la souris (date et heure en vue Semaine, date seule en vue Mois) ; seuls les créneaux à venir,
+// hors trajet (battement compris) et hors indisponibilité, le sont (`calendar-slots.ts`). Une indication : le serveur décide.
 
 import React from 'react';
 import Link from 'next/link';
@@ -22,6 +24,10 @@ import {
   layoutWeekTripBlock, tripOverlapsDay, WEEK_GRID_END_HOUR, WEEK_GRID_START_HOUR, WEEK_HOUR_HEIGHT,
   WEEK_MIN_BLOCK_HEIGHT, type CalendarView
 } from '@/lib/utils/calendar';
+import { isDayBookable, toVehicleSchedule, weekDaySlots } from '@/lib/utils/calendar-slots';
+import { buildBookingHref } from '@/lib/utils/booking-prefill';
+import { toLocalFields } from '@/lib/utils/local-datetime';
+import { formatDay, formatTime } from '@/lib/utils/time-text';
 import './vehicles.css';
 
 /** Couleurs d'une période d'indisponibilité, distinctes de celles des trajets (D58). */
@@ -92,6 +98,14 @@ function describeTrip(trip: CalendarTrip): string {
   return `Trajet ${trip.origin} → ${trip.destination || 'destination inconnue'}, ${when}, conducteur : ${trip.driverName}. Ouvrir le trajet`;
 }
 
+/** Le véhicule du calendrier, pour mener à sa réservation préremplie (D87). */
+export interface CalendarBooking {
+  vehicleId: string;
+  vehicleName: string;
+  /** Le battement réglé par l'admin : un créneau qui ne le laisse pas avant un trajet n'est pas proposé. */
+  bufferMinutes: number;
+}
+
 interface VehicleCalendarProps {
   trips: CalendarTrip[];
   unavailabilities?: UnavailabilityItem[];
@@ -101,9 +115,19 @@ interface VehicleCalendarProps {
   onNavigate: (view: CalendarView, date: Date) => void;
   /** Une ligne d'état sous la légende (chargement, période vide ou trop chargée). */
   notice?: React.ReactNode;
+  /** Sans lui (ou pendant le chargement des trajets), aucun créneau n'est cliquable. */
+  booking?: CalendarBooking | null;
 }
 
-export function VehicleCalendar({ trips, unavailabilities = [], view, date, onNavigate, notice }: VehicleCalendarProps) {
+export function VehicleCalendar({ trips, unavailabilities = [], view, date, onNavigate, notice, booking = null }: VehicleCalendarProps) {
+  // Les créneaux libres, à l'heure de ce rendu : une indication, que la recherche et l'écriture revérifient (D87)
+  const now = new Date();
+  const schedule = booking ? toVehicleSchedule(trips, unavailabilities, booking.bufferMinutes) : null;
+
+  /** « Réserver Peugeot 308 Grise le jeu. 17 déc. à 10 h 00 » : ce que dit le lien d'un créneau libre. */
+  const slotLabel = (start: Date, withTime: boolean) =>
+    `Réserver ${booking?.vehicleName ?? 'ce véhicule'} le ${formatDay(start)}${withTime ? ` à ${formatTime(start)}` : ''}`;
+
   const handlePrevious = () => {
     onNavigate(view, view === 'week' ? subWeeks(date, 1) : subMonths(date, 1));
   };
@@ -179,6 +203,26 @@ export function VehicleCalendar({ trips, unavailabilities = [], view, date, onNa
                     <div key={hour} style={{ height: `${WEEK_HOUR_HEIGHT}px`, borderBottom: '1px solid var(--color-border)' }}></div>
                   ))}
 
+                  {/* D87 : un créneau d'une demi-heure libre mène à la réservation, date et heure préremplies */}
+                  {booking && schedule && weekDaySlots(day, schedule, now).map(slot => {
+                    if (!slot.bookable) return null;
+                    const fields = toLocalFields(slot.start);
+                    const label = slotLabel(slot.start, true);
+                    return (
+                      <Link
+                        key={slot.start.getTime()}
+                        href={buildBookingHref({ vehicleId: booking.vehicleId, date: fields.date, time: fields.time })}
+                        prefetch={false}
+                        className="calendar-slot"
+                        style={{ top: `${slot.top}px`, height: `${slot.height}px` }}
+                        title={label}
+                        aria-label={label}
+                      >
+                        <span className="calendar-slot-hint" aria-hidden="true">+ {formatTime(slot.start)}</span>
+                      </Link>
+                    );
+                  })}
+
                   {/* Un lien par trajet ; un trajet coupé par la grille dit son heure réelle (défaut 12a) */}
                   {dayTrips.map(trip => {
                     const block = layoutWeekTripBlock(new Date(trip.departureTime), new Date(trip.endTime), day);
@@ -251,10 +295,14 @@ export function VehicleCalendar({ trips, unavailabilities = [], view, date, onNa
                 const isToday = isSameDay(day, new Date());
                 const dayTrips = getDayTrips(day);
                 const hiddenCount = dayTrips.length - MONTH_TRIPS_PER_DAY;
+                // D87 : un jour qui a un créneau libre mène à la réservation, la date seule préremplie
+                const bookable = booking !== null && schedule !== null && isDayBookable(day, schedule, now);
+                const dayLabel = slotLabel(day, false);
 
                 return (
                   <div
                     key={day.toString()}
+                    className={bookable ? 'calendar-day bookable' : 'calendar-day'}
                     style={{
                       minHeight: '100px',
                       padding: '4px',
@@ -263,46 +311,59 @@ export function VehicleCalendar({ trips, unavailabilities = [], view, date, onNa
                       backgroundColor: isCurrentMonth ? 'transparent' : 'var(--color-surface-hover)'
                     }}
                   >
-                    <div style={{
-                      display: 'flex', justifyContent: 'center', alignItems: 'center',
-                      width: '24px', height: '24px', borderRadius: '50%', margin: '0 auto 4px auto',
-                      backgroundColor: isToday ? 'var(--color-primary)' : 'transparent',
-                      color: isToday ? 'white' : (isCurrentMonth ? 'var(--color-text)' : 'var(--color-text-tertiary)'),
-                      fontWeight: isToday ? 700 : 500,
-                      fontSize: '0.85rem'
-                    }}>
-                      {format(day, 'd')}
-                    </div>
+                    {bookable && booking && (
+                      <Link
+                        href={buildBookingHref({ vehicleId: booking.vehicleId, date: toLocalFields(day).date })}
+                        prefetch={false}
+                        className="calendar-day-book"
+                        title={dayLabel}
+                        aria-label={dayLabel}
+                      >
+                        <span className="calendar-day-book-hint" aria-hidden="true">+</span>
+                      </Link>
+                    )}
+                    <div className="calendar-day-content">
+                      <div style={{
+                        display: 'flex', justifyContent: 'center', alignItems: 'center',
+                        width: '24px', height: '24px', borderRadius: '50%', margin: '0 auto 4px auto',
+                        backgroundColor: isToday ? 'var(--color-primary)' : 'transparent',
+                        color: isToday ? 'white' : (isCurrentMonth ? 'var(--color-text)' : 'var(--color-text-tertiary)'),
+                        fontWeight: isToday ? 700 : 500,
+                        fontSize: '0.85rem'
+                      }}>
+                        {format(day, 'd')}
+                      </div>
 
-                    {/* Laisse la place des bandeaux, posés par-dessus, sous le numéro du jour */}
-                    {lanes > 0 && <div style={{ height: `${lanes * (MONTH_BAR_HEIGHT + BAR_GAP)}px` }} />}
+                      {/* Laisse la place des bandeaux, posés par-dessus, sous le numéro du jour */}
+                      {lanes > 0 && <div style={{ height: `${lanes * (MONTH_BAR_HEIGHT + BAR_GAP)}px` }} />}
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      {dayTrips.slice(0, MONTH_TRIPS_PER_DAY).map(trip => {
-                        const description = describeTrip(trip);
-                        return (
-                          <Link
-                            key={trip.id}
-                            href={`/trips/${trip.id}`}
-                            prefetch={false}
-                            className="calendar-trip-chip"
-                            title={description}
-                            aria-label={description}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        {dayTrips.slice(0, MONTH_TRIPS_PER_DAY).map(trip => {
+                          const description = describeTrip(trip);
+                          return (
+                            <Link
+                              key={trip.id}
+                              href={`/trips/${trip.id}`}
+                              prefetch={false}
+                              className="calendar-trip-chip"
+                              title={description}
+                              aria-label={description}
+                            >
+                              {format(new Date(trip.departureTime), 'HH:mm')} {trip.destination}
+                            </Link>
+                          );
+                        })}
+                        {hiddenCount > 0 && (
+                          <button
+                            type="button"
+                            className="calendar-more"
+                            onClick={() => onNavigate('week', day)}
+                            aria-label={`Voir les ${dayTrips.length} trajets du ${format(day, 'd MMMM', { locale: fr })} en vue Semaine`}
                           >
-                            {format(new Date(trip.departureTime), 'HH:mm')} {trip.destination}
-                          </Link>
-                        );
-                      })}
-                      {hiddenCount > 0 && (
-                        <button
-                          type="button"
-                          className="calendar-more"
-                          onClick={() => onNavigate('week', day)}
-                          aria-label={`Voir les ${dayTrips.length} trajets du ${format(day, 'd MMMM', { locale: fr })} en vue Semaine`}
-                        >
-                          +{hiddenCount} {hiddenCount > 1 ? 'autres' : 'autre'}
-                        </button>
-                      )}
+                            +{hiddenCount} {hiddenCount > 1 ? 'autres' : 'autre'}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -366,6 +427,9 @@ export function VehicleCalendar({ trips, unavailabilities = [], view, date, onNa
 
       <div style={{ padding: '8px 24px', display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--color-text-secondary)', borderBottom: '1px solid var(--color-border)' }}>
         <span><span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '2px', marginRight: '6px', backgroundColor: 'var(--color-primary)' }} />Trajet (cliquer pour l&apos;ouvrir)</span>
+        {booking && (
+          <span><span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '2px', marginRight: '6px', border: '1px dashed var(--color-primary)' }} />{view === 'week' ? 'Créneau libre (cliquer pour réserver à cette heure)' : 'Jour libre (cliquer pour réserver ce jour-là)'}</span>
+        )}
         {(Object.keys(UNAVAILABILITY_LABELS) as UnavailabilityReasonName[]).map(reason => (
           <span key={reason}><span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '2px', marginRight: '6px', backgroundColor: UNAVAILABILITY_COLORS[reason].border }} />{UNAVAILABILITY_LABELS[reason]}</span>
         ))}

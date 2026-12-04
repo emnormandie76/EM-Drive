@@ -1,6 +1,5 @@
 // src/lib/utils/trip-estimate.ts — L'heure estimée de l'étape Recherche de la réservation (demande 5 du chantier
-// « améliorations et défauts », D82) et le point de départ du prochain covoiturage (demande 6, D85). Fonctions
-// pures, testées, à l'heure du navigateur : l'écran les rappelle à chaque frappe, sans aucun appel.
+// « améliorations et défauts », D82). Fonctions pures, testées, à l'heure du navigateur : l'écran les rappelle à chaque frappe, sans aucun appel.
 //
 // La durée du trajet se lit une fois par paire départ-destination (route-duration.ts, piège 4) ; tant qu'elle n'est
 // pas connue, aucune heure d'arrivée ne s'affiche ni ne part au serveur (défaut 3 : on comptait 1 h en silence).
@@ -127,15 +126,4 @@ export function estimateTrip(input: TripEstimateInput): TripEstimate {
     returnError,
     blocker,
   };
-}
-
-/**
- * À partir de quand chercher le prochain covoiturage (D85) : le début (0 h, heure locale) du jour de départ saisi,
- * s'il est à venir ; sinon null, et le serveur prend « maintenant ». Null aussi sans date ou avec une date
- * illisible : l'adresse de la requête ne change pas à chaque seconde.
- */
-export function nextDepartureFrom(departureDate: string, now: Date): string | null {
-  const startOfDay = fromLocalFields(departureDate, "00:00");
-  if (!startOfDay || startOfDay <= now) return null;
-  return startOfDay.toISOString();
 }

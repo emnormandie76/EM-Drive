@@ -1,6 +1,6 @@
 // tests/trip-estimate.test.ts — L'heure estimée de l'étape Recherche (demande 5, D82), la durée inconnue (défaut 3),
-// la date minimale du formulaire (défaut 11) et le point de départ du « prochain départ » (D85).
-// Toutes les dates se construisent à l'heure locale (`new Date(année, mois, jour, h, min)`) et s'attendent à l'heure
+// et la date minimale du formulaire (défaut 11). Le point de départ du « prochain départ » (D85) est parti avec lui à
+// l'étape 4 (D92). Toutes les dates se construisent à l'heure locale (`new Date(année, mois, jour, h, min)`) et s'attendent à l'heure
 // locale : le fichier passe quel que soit le fuseau du poste (vérifié aussi avec TZ=UTC et TZ=America/New_York).
 
 import { describe, expect, it } from "vitest";
@@ -8,7 +8,6 @@ import {
   arrivalLine,
   estimateTrip,
   formatDuration,
-  nextDepartureFrom,
   type RouteDuration,
   type TripEstimateInput,
 } from "@/lib/utils/trip-estimate";
@@ -239,30 +238,5 @@ describe("todayLocalDate : la date minimale du formulaire (défaut 11)", () => {
   it("vaut aussi en été", () => {
     expect(todayLocalDate(new Date(2026, 6, 15, 0, 15))).toBe("2026-07-15");
     expect(todayLocalDate(new Date(2026, 6, 15, 23, 45))).toBe("2026-07-15");
-  });
-});
-
-// ══════════════════════════════════════════════
-// D85 : le prochain départ, à partir du jour saisi
-// ══════════════════════════════════════════════
-
-describe("nextDepartureFrom : à partir de quand chercher le prochain départ (D85)", () => {
-  const NOW = new Date(2026, 11, 3, 15, 20);
-
-  it("sans date saisie : maintenant (le serveur prend son heure, l'adresse reste stable)", () => {
-    expect(nextDepartureFrom("", NOW)).toBeNull();
-  });
-
-  it("le jour même : maintenant", () => {
-    expect(nextDepartureFrom("2026-12-03", NOW)).toBeNull();
-  });
-
-  it("un jour à venir : dès 0 h, heure locale", () => {
-    expect(nextDepartureFrom("2026-12-17", NOW)).toBe(new Date(2026, 11, 17, 0, 0).toISOString());
-  });
-
-  it("un jour passé ou illisible : maintenant", () => {
-    expect(nextDepartureFrom("2026-12-01", NOW)).toBeNull();
-    expect(nextDepartureFrom("pas-une-date", NOW)).toBeNull();
   });
 });

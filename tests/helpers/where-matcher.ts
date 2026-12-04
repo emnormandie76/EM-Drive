@@ -54,27 +54,49 @@ export const findFirstIn = (rows: Row[]) => async ({ where }: { where?: Where })
 export const findManyIn = (rows: Row[]) => async ({ where }: { where?: Where } = {}) =>
   rows.filter((row) => matchesWhere(row, where));
 
-type OrderBy = Record<string, "asc" | "desc">;
+/** Un sens de tri : « asc », « desc », ou `{ sort, nulls }` (où vont les valeurs nulles). */
+type SortDirection = "asc" | "desc" | { sort: "asc" | "desc"; nulls?: "first" | "last" };
+type OrderBy = Record<string, SortDirection>;
+
+/** Le sens et la place des nulles ; sans `nulls`, comme PostgreSQL : en dernier en « asc », en premier en « desc ». */
+function readDirection(direction: SortDirection): { sort: "asc" | "desc"; nulls: "first" | "last" } {
+  const sort = typeof direction === "string" ? direction : direction?.sort;
+  if (sort !== "asc" && sort !== "desc") throw new Error(`Tri non géré par le test : ${JSON.stringify(direction)}`);
+  const nulls = typeof direction === "string" ? undefined : direction.nulls;
+  if (nulls !== undefined && nulls !== "first" && nulls !== "last") throw new Error(`Tri non géré par le test : ${JSON.stringify(direction)}`);
+  return { sort, nulls: nulls ?? (sort === "asc" ? "last" : "first") };
+}
+
+const isNull = (value: unknown) => value === null || value === undefined;
 
 /**
- * Comme `findManyIn`, mais applique aussi `orderBy` (une clé ou une liste de clés, sens « asc » ou « desc ») et
- * `take` : pour un service qui prend le premier d'une liste triée, l'ordre des lignes de test ne doit pas décider.
+ * Comme `findManyIn`, mais applique aussi `orderBy` (une clé ou une liste de clés, sens « asc » ou « desc », ou
+ * `{ sort, nulls }`) et `take` : pour un service qui prend le premier d'une liste triée, l'ordre des lignes de test
+ * ne doit pas décider.
  */
 export const findManyOrderedIn =
   (rows: Row[]) =>
   async ({ where, orderBy, take }: { where?: Where; orderBy?: OrderBy | OrderBy[]; take?: number } = {}) => {
-    const keys = (Array.isArray(orderBy) ? orderBy : orderBy ? [orderBy] : []).flatMap((order) => Object.entries(order));
-    for (const [, direction] of keys) {
-      if (direction !== "asc" && direction !== "desc") throw new Error(`Tri non géré par le test : ${JSON.stringify(direction)}`);
-    }
+    const keys = (Array.isArray(orderBy) ? orderBy : orderBy ? [orderBy] : [])
+      .flatMap((order) => Object.entries(order))
+      .map(([key, direction]) => [key, readDirection(direction)] as const);
     const sorted = rows
       .filter((row) => matchesWhere(row, where))
       .sort((a, b) => {
-        for (const [key, direction] of keys) {
+        for (const [key, { sort, nulls }] of keys) {
+          const [aNull, bNull] = [isNull(a[key]), isNull(b[key])];
+          if (aNull && bNull) continue;
+          if (aNull || bNull) return (aNull ? -1 : 1) * (nulls === "first" ? 1 : -1);
           const difference = compare(a[key], b[key]);
-          if (difference !== 0) return direction === "asc" ? difference : -difference;
+          if (difference !== 0) return sort === "asc" ? difference : -difference;
         }
         return 0;
       });
     return take === undefined ? sorted : sorted.slice(0, take);
   };
+
+/** Comme `findFirstIn`, mais le premier selon `orderBy` (ce que fait Prisma), et non selon l'ordre des lignes de test. */
+export const findFirstOrderedIn =
+  (rows: Row[]) =>
+  async (args: { where?: Where; orderBy?: OrderBy | OrderBy[] } = {}) =>
+    (await findManyOrderedIn(rows)({ ...args, take: 1 }))[0] ?? null;

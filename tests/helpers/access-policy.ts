@@ -13,13 +13,14 @@ export const ACCESS_POLICY: Record<string, Record<string, Guard>> = {
   campuses: { GET: "auth" },
   vehicles: { GET: "auth" },
   "vehicles/[id]": { GET: "auth" },
+  // Étape 4 du chantier « améliorations et défauts » : campus de départ d'une réservation préremplie (D88)
+  "vehicles/[id]/position": { GET: "auth" },
   "vehicles/availability": { GET: "auth" },
   trips: { GET: "auth", POST: "auth" },
   "trips/[id]": { GET: "auth", PATCH: "auth", DELETE: "auth" },
   "trips/[id]/passengers": { POST: "auth" },
   "trips/[id]/passengers/[passengerId]": { DELETE: "auth" },
   // Étape 3 du chantier « améliorations et défauts » : prochain départ disponible (demande 6, D83 à D85)
-  "trips/next-departure": { GET: "auth" },
   "geo/autocomplete": { GET: "auth" },
   "geo/directions": { GET: "auth" },
   "users/search": { GET: "auth" },

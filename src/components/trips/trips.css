@@ -193,22 +193,6 @@
   color: var(--color-primary);
 }
 
-/* Le prochain départ disponible, sous le formulaire de recherche (demande 6, D83) */
-.next-departure {
-  margin-top: 0.5rem;
-  padding: 0.75rem;
-  background: var(--color-info-bg);
-  border: 1px solid var(--color-info);
-  border-radius: var(--radius-md);
-}
-
-.next-departure-title {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--color-text);
-  margin-bottom: 0.5rem;
-}
-
 /* L'heure estimée sous l'heure de départ et sous l'heure de retour (demande 5) */
 .trip-estimate {
   margin-top: -0.5rem;
@@ -459,4 +443,37 @@
     padding: 16px;
     margin-bottom: 20px;
   }
+}
+
+/* Étape 4 du chantier « améliorations et défauts » (défaut 5, D92) : le véhicule demandé, nommé, sans plus */
+.requested-vehicle-intro {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--color-primary-light);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+}
+
+.requested-vehicle-intro > svg {
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+
+/* Le véhicule demandé et libre, en tête des résultats */
+.vehicle-result-card.requested {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.vehicle-result-requested {
+  margin-bottom: 0.5rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--color-primary);
 }

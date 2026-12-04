@@ -109,3 +109,92 @@
   outline-offset: 2px;
   z-index: 1;
 }
+
+/* Étape 4 (demande 7, D87) : un créneau libre mène à la réservation préremplie. Posé sous les trajets ; visible au
+   survol et au focus, avec l'heure. Seuls les créneaux libres sont des liens : un créneau occupé ou passé n'en est pas. */
+.calendar-slot {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.calendar-slot-hint {
+  opacity: 0;
+}
+
+.calendar-slot:hover,
+.calendar-slot:focus-visible {
+  background-color: var(--color-primary-light);
+  border: 1px dashed var(--color-primary);
+  text-decoration: none;
+}
+
+.calendar-slot:hover .calendar-slot-hint,
+.calendar-slot:focus-visible .calendar-slot-hint {
+  opacity: 1;
+}
+
+.calendar-slot:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* Vue Mois : la case d'un jour libre est un lien, sous le numéro et les trajets du jour */
+.calendar-day {
+  position: relative;
+}
+
+/* L'indication, un « + », va dans le coin en haut à droite : en bas, elle couvrirait « +n autres » ; plus longue, elle
+   couvrirait le numéro du jour sur une case étroite (grille de 800 px). La bulle et la légende disent « réserver ». */
+.calendar-day-book {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 4px 8px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.calendar-day-book-hint {
+  opacity: 0;
+}
+
+.calendar-day-book:hover,
+.calendar-day-book:focus-visible {
+  background-color: var(--color-primary-light);
+  text-decoration: none;
+}
+
+.calendar-day-book:hover .calendar-day-book-hint,
+.calendar-day-book:focus-visible .calendar-day-book-hint {
+  opacity: 1;
+}
+
+.calendar-day-book:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* Le contenu du jour passe devant le lien sans prendre ses clics, sauf les trajets et « +n autres » */
+.calendar-day-content {
+  position: relative;
+  pointer-events: none;
+}
+
+.calendar-day-content .calendar-trip-chip,
+.calendar-day-content .calendar-more {
+  pointer-events: auto;
+}
