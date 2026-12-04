@@ -3,7 +3,8 @@
 > Un cas par entrée, numéroté à vie (jamais renuméroté). État du code concerné :
 > [`architecture/mise-en-production.md`](architecture/mise-en-production.md) §8. Relevé initial du 2026-10-26,
 > mis à jour aux étapes 1, 2a et 2b (2026-10-28), 3 et 4 (2026-10-29), puis par le chantier « indisponibilités et
-> corrections » (2026-11-02) : chaque cas dit si une parade est écrite.
+> corrections » (2026-11-02) et le chantier « améliorations et défauts » (2026-12-04) : chaque cas dit si une parade
+> est écrite.
 
 ### Edge Case 1 : Inscription d'un passager sans aucun contrôle de capacité ni d'identité
 - **Contexte :** `POST /api/trips/[id]/passengers`, par n'importe quel utilisateur connecté.
@@ -101,3 +102,9 @@
 - **Problème :** des périodes superposées sont redondantes, s'empilent dans le calendrier, et celle qu'on retire laisse le véhicule indisponible par une autre sans qu'on le voie.
 - **Solution actuelle :** corrigé à l'étape 2 (D70). Deux périodes d'un même véhicule ne se chevauchent pas, quels que soient leurs motifs : 409 `UNAVAILABILITY_OVERLAP` avec la liste des périodes en cause (motif et dates, jamais le commentaire), à la création et à la modification (la période modifiée ne se compte pas elle-même) ; deux périodes qui se touchent sont permises. Contrôle fait avant celui des trajets. Calendrier : un bandeau continu par période (D71), sans bloc répété par jour. Tests : `tests/unavailability-service.test.ts`, `tests/unavailability-routes.test.ts`, `tests/unavailability-layout.test.ts`. Limite : les périodes qui se chevauchaient déjà avant la règle (branche `dev`, trois maintenances et un Car Booking sur la Renault Zoé) restent ; le calendrier les empile sur des voies distinctes, et on les retire ou les modifie une à une.
 - **Risque accepté :** non.
+
+### Edge Case 17 : Un export fait sortir noms, adresses et journal de l'application
+- **Contexte :** boutons « Exporter » de `/admin/trips` et `/admin/audit`, routes `GET /api/admin/trips/export` et `GET /api/admin/audit/export`. Créés le 2026-12-04 (chantier « améliorations et défauts », étape 6, demande 9, D95 à D98).
+- **Problème :** dans l'application, noms et adresses ne se lisent qu'avec une session (cas 7) ; un fichier exporté, lui, n'a plus aucune garde : il se copie, s'envoie, reste dans un dossier de téléchargements. Un tableur peut aussi exécuter une cellule qui commence par `=`, `+`, `-` ou `@` (injection de formule) : un nom ou une adresse « Autre » saisis par un utilisateur arriveraient tels quels sur le poste d'un admin. Le journal garde enfin le commentaire des indisponibilités, réservé aux admins à l'écran (D67).
+- **Solution actuelle :** admin seulement, rôle relu en base (`requireAdminSession`, table des droits) ; une cellule qui commence par `=`, `+`, `-`, `@`, une tabulation ou un retour chariot reçoit une apostrophe devant (`csvCell`) ; rien de plus que ce que les écrans d'administration montrent (pas le commentaire d'un trajet), et jamais une clé `comment` des détails du journal, à toute profondeur ; période et volume bornés (la date du filtre, sinon 12 mois ; 5 000 lignes, au-delà 400 sans lecture) ; réponse `Cache-Control: no-store`. Tests : `tests/admin-export.test.ts`, `tests/export-routes.test.ts`, `tests/access-policy.test.ts`. Vérifié à l'essai réel du 2026-12-04 sur la branche `dev` : 9 commentaires affichés par le journal, aucun dans l'export. Limites : aucune trace d'un export dans le journal (D96, choix du propriétaire) ; une fois téléchargé, le fichier relève de l'admin qui l'a pris (mémo §5) ; l'apostrophe d'une cellule neutralisée reste visible dans le tableur.
+- **Risque accepté :** en partie : l'absence de trace est un choix du propriétaire (D96) ; le reste est paré.
