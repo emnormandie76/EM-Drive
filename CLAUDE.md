@@ -99,9 +99,11 @@ Chantier « mise en production » ([plan](docs/features/mise-en-production.md)),
   validée** (2026-12-04) : export CSV des trajets et du journal (demande 9 ; D95 à D98 : CSV pour Excel, aucune trace
   dans le journal donc aucune migration, date du filtre sinon 12 mois, 5 000 lignes au plus ;
   `GET /api/admin/trips/export`, `GET /api/admin/audit/export`, boutons « Exporter ») ; défaut 13 réglé selon D86
-  (D97) ; défaut 19 relevé à l'essai. Commitée et poussée sur `dev-claude`, pas encore en ligne. Prochaine étape :
-  **7** (défaut 19, D99 : la recherche de collègues n'interroge plus l'annuaire pour sa valeur de départ), qui clôt
-  le chantier.
+  (D97) ; défaut 19 relevé à l'essai. Commitée et poussée sur `dev-claude`, pas encore en ligne. **Étape 7 faite et
+  validée** (2026-12-04) : défaut 19 (D99), la recherche de collègues ne cherche plus que ce que l'on tape (ni la
+  valeur de départ, ni le nom écrit après un choix), et sa liste ne s'ouvre que sur un texte tapé (D100) ; règle dans
+  `src/lib/utils/user-search.ts`. Commitée et poussée sur `dev-claude`. **Chantier terminé (2026-12-04), pas encore
+  en ligne** : `main` avance sur demande du propriétaire, après la réautorisation du MCP Vercel (mémo §3).
 
 L'étape en cours se lit dans le journal du plan du chantier en cours.
 
@@ -219,7 +221,7 @@ dans la grille : le demander au super-admin du portail.
 | Commande | Rôle |
 |---|---|
 | `npm run dev` | serveur de développement sur le port 3002 (D12, adresse connue du portail ; base de `DATABASE_URL` : la branche Neon `dev`). Arrêter sa tâche ne tue pas son processus `node` : l'arrêter par son port, après avoir vérifié sa ligne de commande |
-| `npm test` | Vitest : aucun réseau, aucune base, portail imité (845 tests, 48 fichiers, le 2026-12-04) ; la CI les rejoue à chaque push de `dev-claude` et `main` |
+| `npm test` | Vitest : aucun réseau, aucune base, portail imité (857 tests, 49 fichiers, le 2026-12-04) ; la CI les rejoue à chaque push de `dev-claude` et `main` |
 | `npx tsc --noEmit` | contrôle des types (0 erreur) |
 | `npm run lint` | ESLint : 0 problème depuis l'étape 3 (D5), sans aucun `eslint-disable` hors `src/generated/` ; n'en ajouter aucun |
 | `npx next typegen` | régénère les types de routes de `.next/types` après le retrait d'une route (sinon `tsc` cite l'ancienne) ; `.next/dev/types`, laissé par `next dev`, se régénère au `next dev` suivant ou peut être effacé (cache ignoré par Git) |
