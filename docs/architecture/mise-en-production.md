@@ -325,7 +325,7 @@ Constantes : [src/lib/utils/constants.ts](../../src/lib/utils/constants.ts) (`MA
 ## 5. Tables
 
 Schéma : [prisma/schema.prisma](../../prisma/schema.prisma). Quatre migrations. Deux appliquées au projet Neon
-`resavroom` le 2026-10-28 : `20260415124547_init` (étape 1, puis le seed) et
+`em-drive` (alors nommé `resavroom`) le 2026-10-28 : `20260415124547_init` (étape 1, puis le seed) et
 `20261028160000_portail_identity` (étape 2a, écrite à la main : table `people` et énumération `Role`, colonnes
 `*_entra_id` renommées `*_sub` sans perte, `AuditAction` recréée, `admins` et `authorized_services` supprimées
 avec l'accord du propriétaire, D17). Une troisième, `20261102160000_vehicle_unavailabilities` (étape 2 du chantier

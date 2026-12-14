@@ -70,7 +70,7 @@ de Caen et de Paris.
 ### Prérequis
 
 - Node.js 24 (celui de la CI et de Vercel ; 20 ou plus fonctionne).
-- Les adresses de connexion à la branche **`dev`** de la base Neon d'EM Drive (projet Neon `resavroom`), jamais
+- Les adresses de connexion à la branche **`dev`** de la base Neon d'EM Drive (projet Neon `em-drive`), jamais
   celles de `main`, qui sert la production : à demander au propriétaire du projet.
 - L'identifiant et le secret du client `dev` d'EM Drive dans le portail, et un rôle dans la grille d'EM Drive : à demander au propriétaire, qui voit avec le super-admin du portail.
 - Facultatif : une clé [OpenRouteService](https://openrouteservice.org/).

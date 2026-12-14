@@ -8,7 +8,7 @@ campus (Le Havre, Caen, Paris), pour les salariés d'une entreprise. **En ligne 
 
 - **Next.js 16.2** (App Router) et **React 19**, TypeScript strict : pages, routes API et actions serveur.
 - **Prisma 7.7** avec l'adaptateur Neon (WebSocket) ; **NextAuth v4** (JWT) ; SWR, Sonner, Lucide.
-- **PostgreSQL chez Neon** : le projet `resavroom` (`wispy-shadow-66847588`), créé par l'intégration Neon de
+- **PostgreSQL chez Neon** : le projet `em-drive` (`wispy-shadow-66847588`, ex-`resavroom`, D57), créé par l'intégration Neon de
   Vercel (D7), migré (quatre migrations appliquées ; la dernière, `drop_vehicle_status`, le 2026-11-10) et seedé. **Deux branches** (D40) : `main` sert la **production** (reliée
   au projet Vercel), `dev` sert le **poste** (`.env.local`). L'ancienne base `neon-cyclamen-river` (compte
   Anton1P) n'est plus utilisée. Lectures sur ce seul projet ; migration et seed sur accord.
@@ -57,7 +57,8 @@ Chantier « mise en production » ([plan](docs/features/mise-en-production.md)),
   Actions ; branche Neon `dev` pour le poste ; projet Vercel `em-drive` ; client `production` du portail ; essai en
   ligne conforme. **Chantier « mise en production » terminé.**
 - **Chantier « renommage EM Drive »** (2026-10-29, [plan](docs/features/renommage-em-drive.md)) : D52 à D57
-  tranchées ; code, docs et portail faits (D55 le 2026-11-02). Reste le nom du projet Neon (D57).
+  tranchées ; code, docs et portail faits (D55 le 2026-11-02) ; projet Neon nommé `em-drive` (D57, constaté le
+  2026-12-14). **Chantier terminé.**
 - **Chantier « indisponibilités et corrections »** (2026-11-02,
   [plan](docs/features/indisponibilites-et-corrections.md)) : D58 à D73 tranchées ; **étape 1 faite et validée**
   (2026-11-02, commitée) ; **étape 2 faite et validée** (2026-11-02, en ligne) ; **étape 3 faite et validée**
@@ -103,7 +104,9 @@ Chantier « mise en production » ([plan](docs/features/mise-en-production.md)),
   validée** (2026-12-04) : défaut 19 (D99), la recherche de collègues ne cherche plus que ce que l'on tape (ni la
   valeur de départ, ni le nom écrit après un choix), et sa liste ne s'ouvre que sur un texte tapé (D100) ; règle dans
   `src/lib/utils/user-search.ts`. Commitée et poussée sur `dev-claude`. **Chantier terminé (2026-12-04), pas encore
-  en ligne** : `main` avance sur demande du propriétaire, après la réautorisation du MCP Vercel (mémo §3).
+  en ligne** : `main` avance sur demande du propriétaire, sans migration. Le MCP Vercel, reconnecté le
+  2026-12-14 au compte `emnormandie76`, lit de nouveau l'équipe `em-normandie1` (journal du plan) ; en ligne :
+  `main` `4c0b062`.
 
 L'étape en cours se lit dans le journal du plan du chantier en cours.
 
@@ -167,7 +170,7 @@ Opus. Si la session tourne sur un autre modèle, le signaler à l'utilisateur en
 Configurés dans [.mcp.json](.mcp.json). Périmètre commun : lectures permises, toute écriture sur accord, aucun
 secret. Vercel héberge ResaVroom (projet `em-drive`) ; Neon porte sa base ; GitHub, son dépôt et sa CI.
 
-**Neon** — D7 tranchée le 2026-10-28. **Projet confirmé : `resavroom` (`wispy-shadow-66847588`)**, branches
+**Neon** — D7 tranchée le 2026-10-28. **Projet confirmé : `em-drive` (`wispy-shadow-66847588`, ex-`resavroom`)**, branches
 `main` (`br-sparkling-snow-bal3lt7i`, **production**) et `dev` (`br-rapid-butterfly-bawwyftk`, le poste, D40) :
 passer `branch_id` explicitement pour lire l'une ou l'autre. Organisation « Vercel: EM-Normandie » (gérée par Vercel). Le MCP
 voit toute l'organisation : passer toujours `project_id` explicitement. Jamais touchés : `portail-admission`
