@@ -103,10 +103,10 @@ Chantier « mise en production » ([plan](docs/features/mise-en-production.md)),
   (D97) ; défaut 19 relevé à l'essai. Commitée et poussée sur `dev-claude`, pas encore en ligne. **Étape 7 faite et
   validée** (2026-12-04) : défaut 19 (D99), la recherche de collègues ne cherche plus que ce que l'on tape (ni la
   valeur de départ, ni le nom écrit après un choix), et sa liste ne s'ouvre que sur un texte tapé (D100) ; règle dans
-  `src/lib/utils/user-search.ts`. Commitée et poussée sur `dev-claude`. **Chantier terminé (2026-12-04), pas encore
-  en ligne** : `main` avance sur demande du propriétaire, sans migration. Le MCP Vercel, reconnecté le
-  2026-12-14 au compte `emnormandie76`, lit de nouveau l'équipe `em-normandie1` (journal du plan) ; en ligne :
-  `main` `4c0b062`.
+  `src/lib/utils/user-search.ts`. Commitée et poussée sur `dev-claude`. **Chantier terminé (2026-12-04), livré le
+  2026-12-14** (`main` sur `03baaa3`, `dpl_CBXHngxJsDrBAEa6vR2824dSoDXu`, sans migration ; contrôles sans session
+  conformes), après la reconnexion du MCP Vercel au compte `emnormandie76`. Essai en ligne conforme le même jour
+  (défauts 13 et 19 vus en production ; journal du plan).
 
 L'étape en cours se lit dans le journal du plan du chantier en cours.
 
