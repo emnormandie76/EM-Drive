@@ -106,7 +106,9 @@ Chantier « mise en production » ([plan](docs/features/mise-en-production.md)),
   `src/lib/utils/user-search.ts`. Commitée et poussée sur `dev-claude`. **Chantier terminé (2026-12-04), livré le
   2026-12-14** (`main` sur `03baaa3`, `dpl_CBXHngxJsDrBAEa6vR2824dSoDXu`, sans migration ; contrôles sans session
   conformes), après la reconnexion du MCP Vercel au compte `emnormandie76`. Essai en ligne conforme le même jour
-  (défauts 13 et 19 vus en production ; journal du plan).
+  (défauts 13 et 19 vus en production ; journal du plan). **Défaut 20** (2026-12-15, hors étape) :
+  OpenRouteService à sa nouvelle adresse `api.heigit.org/openrouteservice`, clé dans l'en-tête ; testé, essai réel
+  conforme sur le poste (73 min Le Havre → Caen) ; pas encore commité ni en ligne.
 
 L'étape en cours se lit dans le journal du plan du chantier en cours.
 
@@ -224,7 +226,7 @@ dans la grille : le demander au super-admin du portail.
 | Commande | Rôle |
 |---|---|
 | `npm run dev` | serveur de développement sur le port 3002 (D12, adresse connue du portail ; base de `DATABASE_URL` : la branche Neon `dev`). Arrêter sa tâche ne tue pas son processus `node` : l'arrêter par son port, après avoir vérifié sa ligne de commande |
-| `npm test` | Vitest : aucun réseau, aucune base, portail imité (857 tests, 49 fichiers, le 2026-12-04) ; la CI les rejoue à chaque push de `dev-claude` et `main` |
+| `npm test` | Vitest : aucun réseau, aucune base, portail imité (865 tests, 50 fichiers, le 2026-12-15) ; la CI les rejoue à chaque push de `dev-claude` et `main` |
 | `npx tsc --noEmit` | contrôle des types (0 erreur) |
 | `npm run lint` | ESLint : 0 problème depuis l'étape 3 (D5), sans aucun `eslint-disable` hors `src/generated/` ; n'en ajouter aucun |
 | `npx next typegen` | régénère les types de routes de `.next/types` après le retrait d'une route (sinon `tsc` cite l'ancienne) ; `.next/dev/types`, laissé par `next dev`, se régénère au `next dev` suivant ou peut être effacé (cache ignoré par Git) |
