@@ -1,6 +1,6 @@
 // src/lib/services/geo-service.ts — Services géographiques (BAN + ORS)
 // BAN : Autocomplétion d'adresses françaises (api-adresse.data.gouv.fr)
-// ORS : Calcul de durée de trajet (OpenRouteService)
+// ORS : Calcul de durée de trajet (OpenRouteService, servi par HeiGIT sous api.heigit.org/openrouteservice)
 
 // ══════════════════════════════════════════════
 // TYPES
@@ -82,14 +82,19 @@ export async function searchAddress(query: string, limit = 5): Promise<AddressSu
 // ORS — CALCUL DE DURÉE DE TRAJET
 // ══════════════════════════════════════════════
 
-const ORS_API_URL = process.env.ORS_API_URL || "https://api.openrouteservice.org";
+// HeiGIT sert OpenRouteService sous `api.heigit.org/openrouteservice` : l'ancienne adresse
+// `api.openrouteservice.org` est retirée depuis le 2026-11-24 et répond 410 (défaut 20). `ORS_API_URL` est
+// facultative et désigne cette base, chemin compris : le chemin du service s'y ajoute, il ne la remplace pas.
+const ORS_DEFAULT_URL = "https://api.heigit.org/openrouteservice";
+const ORS_API_URL = process.env.ORS_API_URL || ORS_DEFAULT_URL;
 const ORS_API_KEY = process.env.ORS_API_KEY;
 
 /**
  * Calcule la durée et la distance entre deux points via OpenRouteService.
- * Endpoint : /v2/directions/driving-car
+ * Endpoint : `<ORS_API_URL>/v2/directions/driving-car`, clé dans l'en-tête `Authorization` (jamais dans
+ * l'adresse, qui peut finir dans des journaux).
  *
- * Retourne null en cas d'erreur (fallback : saisie manuelle par l'utilisateur).
+ * Sans clé, sur une erreur HTTP ou une panne réseau, rend l'estimation à vol d'oiseau (`getFallbackDirections`).
  */
 export async function getDirections(
   origin: Coordinates,
@@ -101,8 +106,7 @@ export async function getDirections(
   }
 
   try {
-    const url = new URL("/v2/directions/driving-car", ORS_API_URL);
-    url.searchParams.set("api_key", ORS_API_KEY);
+    const url = new URL(`${ORS_API_URL.replace(/\/+$/, "")}/v2/directions/driving-car`);
     url.searchParams.set(
       "start",
       `${origin.longitude},${origin.latitude}`
@@ -113,6 +117,7 @@ export async function getDirections(
     );
 
     const response = await fetch(url.toString(), {
+      headers: { Authorization: ORS_API_KEY },
       signal: AbortSignal.timeout(10000),
     });
 
